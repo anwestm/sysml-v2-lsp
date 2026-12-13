@@ -3021,3 +3021,42 @@ package Demo {
         expect(st.getSymbol('Demo::a')).toBeUndefined();
     });
 });
+
+describe('Send and accept action usages (8.2.2.17.3)', () => {
+    it('extracts send and accept nodes with what they send or accept', async () => {
+        const { SysMLElementKind } = await import('../../server/src/symbols/sysmlElements.js');
+        const { st } = await buildST(`
+package P {
+    item def Reply;
+    action a {
+        in item x;
+        part server;
+        attribute t;
+        action start;
+        then send x to server;
+        then action snd send x via server;
+        then accept r : Reply;
+        then accept when t > 10;
+    }
+    state def S {
+        part server;
+        entry send Reply() to server;
+        do accept rr : Reply;
+    }
+}
+`);
+        const nodes = st.getAllSymbols()
+            .filter(s => s.kind === SysMLElementKind.SendActionUsage || s.kind === SysMLElementKind.AcceptActionUsage)
+            .map(s => [s.kind.keyword, s.name, s.actionExpression]);
+        // An accept node goes by its payload's name, as its successions name it (\`then r;\`).
+        expect(nodes).toEqual(expect.arrayContaining([
+            ['send action', '', 'x to server'],
+            ['send action', 'snd', 'x via server'],
+            ['accept action', 'r', 'r : Reply'],
+            ['accept action', '', 'when t > 10'],
+            ['send action', '', 'Reply() to server'],
+            ['accept action', 'rr', 'rr : Reply'],
+        ]));
+        expect(nodes).toHaveLength(6);
+    });
+});

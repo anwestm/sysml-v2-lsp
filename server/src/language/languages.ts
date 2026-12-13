@@ -197,6 +197,12 @@ const SYSML_RULE_KINDS: RuleKinds = {
         [SysMLv2Parser.RULE_decisionNode, SysMLElementKind.DecisionNode],           // 297
         [SysMLv2Parser.RULE_joinNode, SysMLElementKind.JoinNode],                   // 298
         [SysMLv2Parser.RULE_forkNode, SysMLElementKind.ForkNode],                   // 299
+        // `accept r : Reply;`, `send x to server;` in an action body, and their state
+        // `entry`/`do`/`exit` forms (8.2.2.17.3 AcceptNode, SendNode; 8.2.2.18.2).
+        [SysMLv2Parser.RULE_acceptNode, SysMLElementKind.AcceptActionUsage],        // 300
+        [SysMLv2Parser.RULE_sendNode, SysMLElementKind.SendActionUsage],            // 308
+        [SysMLv2Parser.RULE_stateAcceptActionUsage, SysMLElementKind.AcceptActionUsage], // 343
+        [SysMLv2Parser.RULE_stateSendActionUsage, SysMLElementKind.SendActionUsage], // 344
         [SysMLv2Parser.RULE_stateUsage, SysMLElementKind.StateUsage],               // 348
         [SysMLv2Parser.RULE_requirementUsage, SysMLElementKind.RequirementUsage],   // 389
         [SysMLv2Parser.RULE_constraintUsage, SysMLElementKind.ConstraintUsage],     // 372

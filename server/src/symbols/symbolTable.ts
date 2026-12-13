@@ -1205,6 +1205,9 @@ export class SymbolTable {
         const flowDetails = isFlow(kind)
             ? this.extractFlowDetails(ctx)
             : undefined;
+        const actionExpression = kind === SysMLElementKind.AcceptActionUsage || kind === SysMLElementKind.SendActionUsage
+            ? this.actionExpressionOf(ctx)
+            : undefined;
 
         const effectiveName = this.effectiveNames?.get(rangeKey(range));
         const declaredName = effectiveName ? effectiveName.name
@@ -1331,6 +1334,7 @@ export class SymbolTable {
             source: transition?.source,
             target: transition?.target,
             flowDetails,
+            ...(actionExpression ? { actionExpression } : {}),
             transitionTrigger: transition?.trigger,
             transitionGuard: transition?.guard,
             transitionEffect: transition?.effect,
@@ -1480,7 +1484,10 @@ export class SymbolTable {
 
     private stateActionKindOf(ctx: ParserRuleContext): SysMLSymbol['stateActionKind'] {
         const g = this.language.grammar;
-        if (this.language.id !== 'sysml' || ctx.ruleIndex !== g.sysmlRule(SysMLv2Parser.RULE_statePerformActionUsage)) return undefined;
+        const stateActionRules = [
+            SysMLv2Parser.RULE_statePerformActionUsage, SysMLv2Parser.RULE_stateAcceptActionUsage, SysMLv2Parser.RULE_stateSendActionUsage,
+        ];
+        if (this.language.id !== 'sysml' || !stateActionRules.some(rule => ctx.ruleIndex === g.sysmlRule(rule))) return undefined;
         const member = ctx.parent?.parent;
         if (!member) return undefined;
         return member.ruleIndex === g.sysmlRule(SysMLv2Parser.RULE_entryActionMember) ? 'entry'
@@ -1775,6 +1782,26 @@ export class SymbolTable {
         return undefined;
     }
 
+    /**
+     * A send or accept action usage's text after its keyword, as written: the accept
+     * parameter part, or the send payload with its sender and receiver (SysML 8.2.2.17.3).
+     */
+    private actionExpressionOf(ctx: ParserRuleContext): string | undefined {
+        const g = this.language.grammar;
+        const accept = this.findOwnHeaderRule(ctx, g.sysmlRule(SysMLv2Parser.RULE_acceptParameterPart));
+        if (accept) return this.writtenText(accept);
+        const parts: ParserRuleContext[] = [];
+        const holder = this.childRule(ctx, g.sysmlRule(SysMLv2Parser.RULE_sendNodeDeclaration)) ?? ctx;
+        for (let i = 0; i < holder.getChildCount(); i++) {
+            const child = holder.getChild(i);
+            if (!(child instanceof ParserRuleContext)) continue;
+            if (child.ruleIndex === g.sysmlRule(SysMLv2Parser.RULE_nodeParameterMember)
+                || child.ruleIndex === g.sysmlRule(SysMLv2Parser.RULE_senderReceiverPart)) parts.push(child);
+        }
+        const text = parts.map(part => this.writtenText(part)).filter(Boolean).join(' ');
+        return text || undefined;
+    }
+
     /** Extract the payload type and both endpoint paths from a flow declaration. */
     private extractFlowDetails(ctx: ParserRuleContext): SysMLSymbol['flowDetails'] {
         const declaration = this.flowDeclarationOf(ctx);
@@ -2060,6 +2087,10 @@ export class SymbolTable {
     ): string | undefined {
         if (!isDefinition(kind) && !isUsageKind(kind) && !this.isKerMLDeclaration(kind)) return undefined;
         if (transition && !(transition.source && transition.target) && this.extractTransitionTypeNames(ctx).length === 0) return undefined;
+        // A send or accept action usage without a name is identified by what it sends or accepts.
+        if (kind === SysMLElementKind.AcceptActionUsage || kind === SysMLElementKind.SendActionUsage) {
+            return this.declarationText(ctx) ?? this.actionExpressionOf(ctx);
+        }
         const declaration = this.declarationText(ctx);
         return kind === SysMLElementKind.RefUsage ? declaration ?? '' : declaration;
     }

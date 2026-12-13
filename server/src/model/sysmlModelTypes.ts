@@ -247,6 +247,9 @@ export interface SysMLElementDTO {
      *   flowTarget    – Target feature path for a flow usage
      *   isMessage     – true for a flow usage declared as a message (`message`,
      *                   SysML 8.2.2.16 `Message`); a flow's `type` is 'flow' either way
+     *   actionExpression – What a send or accept action usage (`send action`,
+     *                   `accept action`) declares after its keyword, as written
+     *                   (`x via p to server`, `r : Reply`; SysML 8.2.2.17.3)
      *   direction     – Feature direction: 'in' | 'out' | 'inout'
      *   isReturn      – true for a result parameter (`return`, SysML 8.2.2.19
      *                   `ReturnParameterMember`); its direction is 'out'

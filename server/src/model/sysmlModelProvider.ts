@@ -366,6 +366,9 @@ export class SysMLModelProvider {
         if (symbol.flowDetails?.isMessage) {
             attributes['isMessage'] = true;
         }
+        if (symbol.actionExpression) {
+            attributes['actionExpression'] = symbol.actionExpression;
+        }
 
         if (symbol.documentation) {
             attributes['documentation'] = symbol.documentation;

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Send and accept action usages (`send x to server;`, `accept r : Reply;`, and a state's `entry send …;` / `do accept …;`; SysML 8.2.2.17.3, 8.2.2.18.2) are elements of kinds `send action` and `accept action`, in `sysml/model` and document symbols. Their attribute `actionExpression` gives what they send or accept, as written (`x to server`, `r : Reply`, `when t > 10`). An unnamed one is shown by it.
+
 ## [0.50.0]
 
 ### Added

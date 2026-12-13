@@ -243,3 +243,34 @@ describe('model export of diagram details', () => {
         });
     });
 });
+
+describe('send and accept action usages', () => {
+    it('exports them with what they send or accept', () => {
+        const result = model(`package P {
+    item def Reply;
+    action a {
+        part server;
+        action start;
+        then send Reply() to server;
+        then accept r : Reply;
+    }
+}`);
+        const send = find(result.elements ?? [], '', 'send action');
+        const accept = find(result.elements ?? [], 'r', 'accept action');
+        expect(send?.attributes?.actionExpression).toBe('Reply() to server');
+        expect(accept?.attributes?.actionExpression).toBe('r : Reply');
+    });
+
+    it('reports a state\'s entry send and do accept as its state actions', () => {
+        const result = model(`package P {
+    item def Reply;
+    state def S {
+        part server;
+        entry send Reply() to server;
+        do accept rr : Reply;
+    }
+}`);
+        expect(find(result.elements ?? [], '', 'send action')?.attributes?.stateAction).toBe('entry');
+        expect(find(result.elements ?? [], 'rr', 'accept action')?.attributes?.stateAction).toBe('do');
+    });
+});

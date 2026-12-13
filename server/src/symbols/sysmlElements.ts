@@ -99,6 +99,8 @@ export const SysMLElementKind = {
     JoinNode: kindOf('join', 'JoinNode', 'usage'),
     MergeNode: kindOf('merge', 'MergeNode', 'usage'),
     DecisionNode: kindOf('decide', 'DecisionNode', 'usage'),
+    AcceptActionUsage: kindOf('accept action', 'AcceptActionUsage', 'usage'),
+    SendActionUsage: kindOf('send action', 'SendActionUsage', 'usage'),
     StateDef: kindOf('state def', 'StateDefinition', 'definition'),
     StateUsage: kindOf('state', 'StateUsage', 'usage'),
     ExhibitStateUsage: kindOf('exhibit state', 'ExhibitStateUsage', 'usage'),
@@ -323,6 +325,11 @@ export interface SysMLSymbol {
      * message (SysML 8.2.2.16 `Message`), not as a flow.
      */
     flowDetails?: { itemType?: string; payloadDeclared?: boolean; source?: string; target?: string; isMessage?: boolean };
+    /**
+     * What a send or accept action usage declares after its keyword, as written
+     * (`x via p to server`, `r : Reply`, `when t > 10`; SysML 8.2.2.17.3).
+     */
+    actionExpression?: string;
     /** Accepter text used to trigger a transition usage. */
     transitionTrigger?: string;
     /** A transition usage's guard expression as written, without `if` (SysML 8.2.2.18.3 `GuardExpressionMember`). */
