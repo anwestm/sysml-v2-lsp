@@ -264,6 +264,7 @@ export interface SysMLElementDTO {
      *   visibility    – 'public' | 'private' | 'protected'
      *   isAnonymous   – true for an element without a name (its `name` is empty)
      *   aliasTarget   – For an alias: the element it is an alias for, as written
+     *   isParallel    – For a state definition or usage declared `parallel`: true
      *   stateAction   – For a state's `entry`/`do`/`exit` perform action usage: 'entry' | 'do' | 'exit'
      *   trigger       – For a transition usage: its trigger's payload, as written
      *   guard         – For a transition usage: its guard expression, as written, without `if`
@@ -317,7 +318,8 @@ export interface RelationshipDTO {
      *   'features', 'flow', 'transition', 'entryTransition'
      *
      * A `binding` written `bind a = b;` and a `transition` written after a state
-     * (`state s; accept T then t;`) have no element of their own: `ownerId` names
+     * (`state s; accept T then t;`), and a `succession` an action body writes
+     * (`first a then b;`, `then x;`, `if g then x;`), have no element of their own: `ownerId` names
      * the element whose body declares them. An `entryTransition` (`entry; then s;`)
      * goes from the state owning it (`sourceId`) to its initial state.
      */
@@ -329,8 +331,11 @@ export interface RelationshipDTO {
     /** For a transition: its trigger's payload, as written. */
     trigger?: string;
 
-    /** For a transition or entry transition: its guard expression, as written, without `if`. */
+    /** For a transition, entry transition or succession: its guard expression, as written, without `if`. */
     guard?: string;
+
+    /** For a succession written `else x;` after a decision: true. */
+    isElse?: boolean;
 
     /** For a transition: its effect action, as written, without `do`. */
     effect?: string;

@@ -438,6 +438,9 @@ export class SysMLModelProvider {
         if (symbol.stateActionKind) {
             attributes['stateAction'] = symbol.stateActionKind;
         }
+        if (symbol.isParallel) {
+            attributes['isParallel'] = true;
+        }
         if (symbol.kind === SysMLElementKind.TransitionUsage) {
             if (symbol.transitionTrigger) attributes['trigger'] = symbol.transitionTrigger;
             if (symbol.transitionGuard) attributes['guard'] = symbol.transitionGuard;
@@ -509,6 +512,17 @@ export class SysMLModelProvider {
                 ...(transition.trigger ? { name: transition.trigger, trigger: transition.trigger } : {}),
                 ...(transition.guard ? { guard: transition.guard } : {}),
                 ...(transition.effect ? { effect: transition.effect } : {}),
+                ownerId: symbol.symbolId,
+            });
+        }
+        for (const succession of symbol.ownedSuccessions ?? []) {
+            relationships.push({
+                type: 'succession',
+                language: 'sysml',
+                source: succession.source,
+                target: succession.target,
+                ...(succession.guard ? { guard: succession.guard } : {}),
+                ...(succession.isElse ? { isElse: true } : {}),
                 ownerId: symbol.symbolId,
             });
         }

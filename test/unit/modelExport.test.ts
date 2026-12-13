@@ -168,4 +168,68 @@ describe('model export of diagram details', () => {
         const view = find(model(`package Q { metadata def Safety; view v { expose Q::**; filter @Safety or not (@Safety and true); } }`).elements!, 'v')!;
         expect(view.attributes['viewFilters']).toBe('@Safety or not (@Safety and true)');
     });
+
+    it('reports a parallel state (SysML 8.2.2.18.2)', () => {
+        const elements = model(`package P { state s parallel { state a; state b; } state def T parallel { state c; } state u { state d; } }`).elements!;
+        expect(find(elements, 's')!.attributes['isParallel']).toBe(true);
+        expect(find(elements, 'T')!.attributes['isParallel']).toBe(true);
+        expect(find(elements, 'u')!.attributes['isParallel']).toBeUndefined();
+    });
+
+    describe('successions in an action body (SysML 8.2.2.17.2-3)', () => {
+        const owner = (text: string, name: string) => find(model(text).elements!, name)!.symbolId;
+        const succ = (source: string, target: string, ownerId: string, extra: Partial<RelationshipDTO> = {}) =>
+            ({ type: 'succession', language: 'sysml', source, target, ...extra, ownerId });
+
+        it('reports `first a then b;` and `first start;` with the shorthand `then x;` after a node', () => {
+            const text = `package P { action a0 {
+    action a1; action a2;
+    first start then a1;
+    first a1 then a2;
+    first a2 then done;
+} action b0 { first start; then action b1; then action b2; } }`;
+            const all = relationships(text, 'succession');
+            const a0 = owner(text, 'a0'); const b0 = owner(text, 'b0');
+            expect(all).toEqual([
+                succ('start', 'a1', a0), succ('a1', 'a2', a0), succ('a2', 'done', a0),
+                succ('start', 'b1', b0), succ('b1', 'b2', b0),
+            ]);
+        });
+
+        it('reports control nodes, guarded and else successions, and names unnamed nodes by keyword', () => {
+            const text = `package P { action c {
+    first start;
+    then fork fork1;
+        then a1;
+        then a2;
+    action a1; then join1;
+    action a2; then join1;
+    join join1;
+    then decide;
+        if g1 then a3;
+        else a4;
+    action a4;
+    action a3; then terminate;
+} }`;
+            const c = owner(text, 'c');
+            expect(relationships(text, 'succession')).toEqual([
+                succ('start', 'fork1', c), succ('fork1', 'a1', c), succ('fork1', 'a2', c),
+                succ('a1', 'join1', c), succ('a2', 'join1', c),
+                succ('join1', 'decide#1', c),
+                succ('decide#1', 'a3', c, { guard: 'g1' }), succ('decide#1', 'a4', c, { isElse: true }),
+                succ('a3', 'terminate#1', c),
+            ]);
+        });
+
+        it('reports `state a; then state b;` in a state body as a succession', () => {
+            const text = `package P { state def S { state idle; then state active; then state fault; } }`;
+            const s = owner(text, 'S');
+            expect(relationships(text, 'succession')).toEqual([succ('idle', 'active', s), succ('active', 'fault', s)]);
+        });
+
+        it('reports `succession first a if g then b;` with its guard', () => {
+            const text = `package P { action c { action a1; action a2; succession first a1 if x > 1 then a2; } }`;
+            expect(relationships(text, 'succession')).toEqual([succ('a1', 'a2', owner(text, 'c'), { guard: 'x > 1' })]);
+        });
+    });
 });

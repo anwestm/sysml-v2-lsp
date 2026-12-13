@@ -212,6 +212,17 @@ export interface SysMLSymbol {
      * SysML 8.2.2.18.2 `TargetTransitionUsage`). They have no symbol.
      */
     targetTransitions?: { source: string; target: string; trigger?: string; guard?: string; effect?: string }[];
+    /**
+     * The successions its own body declares (SysML 8.2.2.17.2-3): `first a then b;`,
+     * `succession first a if g then b;`, and the shorthands of an action body:
+     * `first start;`, `then x;` after a node (from the lexically previous node),
+     * `if g then x;` and `else x;` after a decision. A node declared without a name
+     * (`then terminate;`, `then decide;`) is named by its keyword and its position
+     * among the owner's unnamed nodes (`terminate#1`). They have no symbol.
+     */
+    ownedSuccessions?: { source: string; target: string; guard?: string; isElse?: boolean }[];
+    /** A state definition or usage declared `parallel` (SysML 8.2.2.18.2): its substates run concurrently. */
+    isParallel?: boolean;
     /** For a perform action usage that is a state's `entry`, `do` or `exit` action: which (SysML 8.2.2.18.2). */
     stateActionKind?: 'entry' | 'do' | 'exit';
     /**
