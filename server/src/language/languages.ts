@@ -107,6 +107,7 @@ const KERML_RULE_KINDS: RuleKinds = {
         [KerMLParser.RULE_namespace, KerMLElementKind.Namespace],                   // 32
         [KerMLParser.RULE_aliasMember, KerMLElementKind.Alias],                     // 41
         [KerMLParser.RULE_textualRepresentation, KerMLElementKind.TextualRepresentation], // 30
+        [KerMLParser.RULE_comment, KerMLElementKind.Comment],                       // 28
         [KerMLParser.RULE_dependency, KerMLElementKind.Dependency],                 // 24
         // Types and classifiers (8.2.4.1, 8.2.4.2, 8.2.5)
         [KerMLParser.RULE_type, KerMLElementKind.Type],                             // 52
@@ -154,10 +155,8 @@ const SYSML_RULE_KINDS: RuleKinds = {
         // declaration (8.2.2.6.5 `OwnedFeatureTyping`, `ConjugatedPortTyping`),
         // which are part of their feature's declaration, not elements.
         [KerMLParser.RULE_featureTyping, null],                                     // 107
-        // In SysML these productions declare a Dependency (8.2.2.3) and a
-        // MetadataUsage (8.2.2.27), not KerML's MetadataFeature; neither is
-        // reported as an element of a SysML document.
-        [KerMLParser.RULE_dependency, null],                                        // 24
+        // In SysML this production declares a MetadataUsage (8.2.2.27), not
+        // KerML's MetadataFeature; it is not reported as an element of a SysML document.
         [KerMLParser.RULE_metadataFeature, null],                                   // 178
     ],
     sysml: [
@@ -187,6 +186,8 @@ const SYSML_RULE_KINDS: RuleKinds = {
         [SysMLv2Parser.RULE_partUsage, SysMLElementKind.PartUsage],                 // 238
         [SysMLv2Parser.RULE_attributeUsage, SysMLElementKind.AttributeUsage],       // 215
         [SysMLv2Parser.RULE_portUsage, SysMLElementKind.PortUsage],                 // 242
+        // An interface definition's `end` is a port usage (SysML 8.2.2.13.1 DefaultInterfaceEnd).
+        [SysMLv2Parser.RULE_defaultInterfaceEnd, SysMLElementKind.PortUsage],
         [SysMLv2Parser.RULE_connectionUsage, SysMLElementKind.ConnectionUsage],     // 245
         [SysMLv2Parser.RULE_flowDefinition, SysMLElementKind.FlowDef],              // 269
         [SysMLv2Parser.RULE_message, SysMLElementKind.FlowUsage],                   // 270

@@ -345,3 +345,84 @@ describe('assign, if and loop action usages', () => {
         expect(successions).toEqual(expect.arrayContaining(['start->action#1', 'action#1->action#2', 'action#2->done']));
     });
 });
+
+describe('connection end multiplicities', () => {
+    it('reports the multiplicity written after end as the end\'s multiplicity', () => {
+        const elements = model(`package P {
+    part def A;
+    part def B;
+    connection def C {
+        end [0..1] part end1 : A;
+        end [1..*] part end2 : B;
+        end part end3 : B;
+    }
+}`).elements ?? [];
+        expect(find(elements, 'end1', 'part')?.attributes?.multiplicity).toBe('0..1');
+        expect(find(elements, 'end2', 'part')?.attributes?.multiplicity).toBe('1..*');
+        expect(find(elements, 'end3', 'part')?.attributes?.multiplicity).toBeUndefined();
+    });
+});
+
+describe('annotations, dependencies, imports and interface ends', () => {
+    const exported = model(`package P {
+    private import Q::*;
+    public import Q::R;
+    part def A {
+        /* owned comment */
+        doc /* the documentation */
+    }
+    part def B;
+    comment c1 about A, B locale "en" /* about both */
+    rep r1 language "naturalLanguage" /* text */
+    dependency d1 from A to B;
+    dependency d2 from A, B to Q;
+    port def PA;
+    interface def I {
+        end e1 : PA;
+        end e2 : PA;
+    }
+    part ctx {
+        port pa : PA;
+        port pb : PA;
+        interface i1 : I connect pa to pb;
+    }
+}
+package Q { part def R; }`);
+    const elements = exported.elements ?? [];
+    const relationships = exported.relationships ?? [];
+
+    it('reports comments as elements with their body, about and locale', () => {
+        const c1 = find(elements, 'c1', 'comment');
+        expect(c1?.attributes?.body).toBe('about both');
+        expect(c1?.attributes?.about).toBe('A,B');
+        expect(c1?.attributes?.locale).toBe('en');
+        const a = find(elements, 'A', 'part def');
+        expect(a?.attributes?.documentation).toBe('the documentation');
+        expect(a?.children?.some(child => child.type === 'comment' && child.attributes?.body === 'owned comment')).toBe(true);
+    });
+
+    it('reports a textual representation\'s language and body', () => {
+        const r1 = find(elements, 'r1', 'rep');
+        expect(r1?.attributes?.language).toBe('naturalLanguage');
+        expect(r1?.attributes?.body).toBe('text');
+    });
+
+    it('reports dependencies with their clients and suppliers', () => {
+        expect(find(elements, 'd1', 'dependency')?.attributes?.clients).toBe('A');
+        expect(find(elements, 'd2', 'dependency')?.attributes?.clients).toBe('A,B');
+        expect(relationships.some(r => r.type === 'dependency' && r.source === 'A' && r.target === 'B' && r.name === 'd1')).toBe(true);
+        expect(relationships.some(r => r.type === 'dependency' && r.name === 'd2')).toBe(false);
+    });
+
+    it('reports imports with their kind and visibility', () => {
+        const imports = relationships.filter(r => r.type === 'import' && r.source === 'P');
+        expect(imports.map(r => [r.target, r.importKind, r.visibility])).toEqual([
+            ['Q', 'namespace-shallow', 'private'], ['Q::R', 'membership', 'public'],
+        ]);
+    });
+
+    it('reports an interface definition\'s ends and an interface usage\'s connection', () => {
+        expect(find(elements, 'e1', 'port')).toBeDefined();
+        expect(relationships.some(r => r.type === 'connection' && r.name === 'i1' && r.source === 'pa' && r.target === 'pb')).toBe(true);
+    });
+});

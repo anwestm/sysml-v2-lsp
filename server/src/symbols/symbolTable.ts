@@ -449,7 +449,6 @@ const TYPE_RECURSE_RULES = new RuleSet({
 /** Rules containing documentation */
 const DOC_RULES = new RuleSet({
     kerml: [
-        KerMLParser.RULE_comment,                 // 28
         KerMLParser.RULE_documentation,           // 29
     ],
 });
@@ -1318,6 +1317,8 @@ export class SymbolTable {
             specialization: declaration === undefined ? undefined : this.anonymousSpecialization(ctx, specializationPart),
             ...this.extractConnectorEndDetails(ctx, kind),
             aliasTarget: kind === KerMLElementKind.Alias ? this.extractAliasTarget(ctx) : undefined,
+            annotationBody: this.extractAnnotationBody(ctx, kind),
+            dependencyEnds: kind === KerMLElementKind.Dependency ? this.extractDependencyEnds(ctx) : undefined,
             stateActionKind: this.stateActionKindOf(ctx),
             isParallel: this.isParallelState(ctx) || undefined,
             ...this.extractOwnBodyMembers(ctx, kind),
@@ -1485,6 +1486,60 @@ export class SymbolTable {
     private extractAliasTarget(ctx: ParserRuleContext): string | undefined {
         if (ctx.ruleIndex !== this.language.grammar.kermlRule(KerMLParser.RULE_aliasMember)) return undefined;
         return this.writtenText(this.childRule(ctx, this.language.grammar.kermlRule(KerMLParser.RULE_qualifiedName)));
+    }
+
+    /**
+     * A comment's, documentation's or textual representation's body, the elements a
+     * comment is `about`, its locale and a representation's language (KerML 8.2.3.3).
+     */
+    private extractAnnotationBody(ctx: ParserRuleContext, kind: SysMLElementKind | KerMLElementKind): SysMLSymbol['annotationBody'] {
+        if (kind !== KerMLElementKind.Comment && kind !== KerMLElementKind.Doc
+            && kind !== KerMLElementKind.TextualRepresentation) return undefined;
+        const g = this.language.grammar;
+        const about: string[] = [];
+        let body = '';
+        let locale: string | undefined;
+        let language: string | undefined;
+        let previous = '';
+        for (let i = 0; i < ctx.getChildCount(); i++) {
+            const child = ctx.getChild(i);
+            if (child instanceof ParserRuleContext) {
+                if (child.ruleIndex === g.kermlRule(KerMLParser.RULE_annotation)) about.push(this.writtenText(child) ?? child.getText());
+                continue;
+            }
+            const text = child?.getText() ?? '';
+            if (text.startsWith('/*')) body = this.cleanDocumentationText(text);
+            else if (text.startsWith('"') && previous === 'locale') locale = text.slice(1, -1);
+            else if (text.startsWith('"') && previous === 'language') language = text.slice(1, -1);
+            previous = text;
+        }
+        return {
+            body,
+            ...(about.length ? { about } : {}),
+            ...(locale !== undefined ? { locale } : {}),
+            ...(language !== undefined ? { language } : {}),
+        };
+    }
+
+    /** A dependency's clients and suppliers, as written (KerML 8.2.3.2, SysML 8.2.2.3). */
+    private extractDependencyEnds(ctx: ParserRuleContext): SysMLSymbol['dependencyEnds'] {
+        const g = this.language.grammar;
+        const declaration = this.language.id === 'sysml'
+            ? this.childRule(ctx, g.sysmlRule(SysMLv2Parser.RULE_dependencyDeclaration)) ?? ctx
+            : ctx;
+        const clients: string[] = [];
+        const suppliers: string[] = [];
+        let afterTo = false;
+        for (let i = 0; i < declaration.getChildCount(); i++) {
+            const child = declaration.getChild(i);
+            if (child instanceof ParserRuleContext) {
+                if (child.ruleIndex !== g.kermlRule(KerMLParser.RULE_qualifiedName)) continue;
+                (afterTo ? suppliers : clients).push(this.writtenText(child) ?? child.getText());
+            } else if (child?.getText() === 'to') {
+                afterTo = true;
+            }
+        }
+        return clients.length && suppliers.length ? { clients, suppliers } : undefined;
     }
 
     /** For a state's `entry`, `do` or `exit` perform action usage: which one (SysML 8.2.2.18.2). */
@@ -2154,6 +2209,9 @@ export class SymbolTable {
         kind: SysMLElementKind | KerMLElementKind,
         transition: { source?: string; target?: string } | undefined,
     ): string | undefined {
+        // An unnamed comment, documentation, textual representation or dependency is identified by its keyword.
+        if (kind === KerMLElementKind.Comment) return 'comment';
+        if (kind === KerMLElementKind.Dependency) return 'dependency';
         if (!isDefinition(kind) && !isUsageKind(kind) && !this.isKerMLDeclaration(kind)) return undefined;
         if (transition && !(transition.source && transition.target) && this.extractTransitionTypeNames(ctx).length === 0) return undefined;
         // A send or accept action usage without a name is identified by what it sends or accepts.
@@ -3052,11 +3110,39 @@ export class SymbolTable {
      * nested element or its body.
      * Returns { multiplicity: "1..5", multiplicityRange: { lower: 1, upper: 5 } }
      */
+    /**
+     * The multiplicity an end feature declares after `end` (`end [0..1] part
+     * end1 : Part1;`, SysML 8.2.2.6.1 EndUsagePrefix with an owned cross
+     * feature): the multiplicity of the connection at that end.
+     */
+    private endCrossMultiplicity(ctx: ParserRuleContext): ParserRuleContext | undefined {
+        const g = this.language.grammar;
+        // The end prefix is in the usage's own prefix (OccurrenceUsagePrefix, UsagePrefix), never in its body.
+        const prefixes: ParserRuleContext[] = [];
+        for (let i = 0; i < ctx.getChildCount(); i++) {
+            const child = ctx.getChild(i);
+            if (child instanceof ParserRuleContext && this.isPrefixOrExtensionContext(child)) {
+                this.collectDescendantRules(child, g.sysmlRule(SysMLv2Parser.RULE_endUsagePrefix), prefixes);
+            }
+        }
+        const prefix = prefixes[0];
+        // Only a cross feature that is nothing but a multiplicity (`end [0..1] part e`):
+        // a named or typed one (`end cross : C [0..1]`) is a feature of its own.
+        if (!prefix || !/^end\[/.test(prefix.getText())) return undefined;
+        for (const rule of [KerMLParser.RULE_multiplicityBounds, KerMLParser.RULE_multiplicityRange]) {
+            const found: ParserRuleContext[] = [];
+            this.collectDescendantRules(prefix, g.kermlRule(rule), found);
+            if (found.length) return found[0];
+        }
+        return undefined;
+    }
+
     private extractMultiplicity(ctx: ParserRuleContext): { multiplicity?: string; multiplicityRange?: { lower: number; upper: number | '*' } } {
         // SysML's MultiplicityRange is the bracketed expressions (8.2.2.6.6);
         // KerML's named MultiplicityRange wraps MultiplicityBounds (8.2.5.11).
         const multCtx = this.findOwnHeaderRule(ctx, this.language.grammar.kermlRule(KerMLParser.RULE_multiplicityBounds))
-            ?? this.findOwnHeaderRule(ctx, this.language.grammar.kermlRule(KerMLParser.RULE_multiplicityRange));
+            ?? this.findOwnHeaderRule(ctx, this.language.grammar.kermlRule(KerMLParser.RULE_multiplicityRange))
+            ?? this.endCrossMultiplicity(ctx);
         if (!multCtx) {
             return {};
         }

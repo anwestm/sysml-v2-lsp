@@ -474,7 +474,7 @@ classifier Top :> Element;
         expect(imports('KM::T')).toEqual(['Root::Other']);
         expect(st.getSymbol('KM::F')!.filterConditions).toHaveLength(1);
         const unresolved = (uri: string) => new SysMLModelProvider(dm).getModel(uri, 1, ['relationships']).relationships!
-            .filter(r => r.targetId === undefined).map(r => `${r.source} ${r.type} ${r.target}`);
+            .filter(r => r.targetId === undefined && r.type !== 'import').map(r => `${r.source} ${r.type} ${r.target}`);
         // Each specialization resolves: through re-exports, and in the root namespace and a namespace or type.
         expect(unresolved('file:///p/k.kerml')).toEqual([]);
         expect(unresolved('file:///p/s.sysml')).toEqual([]);

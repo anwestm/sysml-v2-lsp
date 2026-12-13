@@ -443,6 +443,16 @@ export class SysMLModelProvider {
         if (symbol.aliasTarget) {
             attributes['aliasTarget'] = symbol.aliasTarget;
         }
+        if (symbol.annotationBody) {
+            attributes['body'] = symbol.annotationBody.body;
+            if (symbol.annotationBody.about) attributes['about'] = symbol.annotationBody.about.join(',');
+            if (symbol.annotationBody.locale !== undefined) attributes['locale'] = symbol.annotationBody.locale;
+            if (symbol.annotationBody.language !== undefined) attributes['language'] = symbol.annotationBody.language;
+        }
+        if (symbol.dependencyEnds) {
+            attributes['clients'] = symbol.dependencyEnds.clients.join(',');
+            attributes['suppliers'] = symbol.dependencyEnds.suppliers.join(',');
+        }
         if (symbol.stateActionKind) {
             attributes['stateAction'] = symbol.stateActionKind;
         }
@@ -634,6 +644,33 @@ export class SysMLModelProvider {
         };
     }
 
+    /** A namespace's `import`s, from the namespace to what it imports (KerML 8.2.3.4.5). */
+    private importRelationships(symbol: SysMLSymbol): RelationshipDTO[] {
+        return (symbol.importTargets ?? []).map(target => ({
+            type: 'import',
+            language: symbol.language,
+            source: symbol.name,
+            sourceId: symbol.symbolId,
+            target: target.target,
+            importKind: target.kind,
+            visibility: target.visibility,
+        }));
+    }
+
+    /** A dependency between one client and one supplier (KerML 8.2.3.2). */
+    private dependencyRelationship(symbol: SysMLSymbol): RelationshipDTO | undefined {
+        const ends = symbol.dependencyEnds;
+        if (!ends || ends.clients.length !== 1 || ends.suppliers.length !== 1) return undefined;
+        return {
+            type: 'dependency',
+            language: symbol.language,
+            source: ends.clients[0],
+            target: ends.suppliers[0],
+            name: symbol.name,
+            symbolId: symbol.symbolId,
+        };
+    }
+
     private flowRelationship(symbol: SysMLSymbol): RelationshipDTO | undefined {
         const details = symbol.flowDetails;
         if (!isFlow(symbol.kind) || !details?.source || !details.target) return undefined;
@@ -674,9 +711,15 @@ export class SysMLModelProvider {
         const relationships: RelationshipDTO[] = [];
 
         for (const symbol of symbols) {
+            relationships.push(...this.importRelationships(symbol));
+            const dependency = this.dependencyRelationship(symbol);
+            if (dependency) relationships.push(dependency);
+
             // Skip packages and imports for relationship extraction —
             // their text spans child elements and causes false matches
-            if (symbol.kind === KerMLElementKind.Package ||
+            if (symbol.kind === KerMLElementKind.Dependency ||
+                symbol.kind === KerMLElementKind.TextualRepresentation ||
+                symbol.kind === KerMLElementKind.Package ||
                 symbol.kind === KerMLElementKind.Import ||
                 symbol.kind === KerMLElementKind.Comment ||
                 symbol.kind === KerMLElementKind.Doc) {
@@ -685,8 +728,8 @@ export class SysMLModelProvider {
 
             relationships.push(...this.specializationRelationships(symbol, context));
 
-            // Connection usages create connection relationships
-            if (symbol.kind === SysMLElementKind.ConnectionUsage) {
+            // Connection and interface usages create connection relationships
+            if (symbol.kind === SysMLElementKind.ConnectionUsage || symbol.kind === SysMLElementKind.InterfaceUsage) {
                 const ends = this.binaryEnds(symbol, lines);
                 if (ends) {
                     relationships.push({

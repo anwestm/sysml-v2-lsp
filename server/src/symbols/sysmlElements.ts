@@ -192,6 +192,10 @@ export interface SysMLSymbol {
     endNames?: (string | undefined)[];
     /** For an alias: the qualified name of the element it is an alias for (KerML 8.2.3.4.4 `AliasMember`). */
     aliasTarget?: string;
+    /** A comment's, documentation's or textual representation's body and annotations (KerML 8.2.3.3). */
+    annotationBody?: { body: string; about?: string[]; locale?: string; language?: string };
+    /** A dependency's clients and suppliers, as written (KerML 8.2.3.2). */
+    dependencyEnds?: { clients: string[]; suppliers: string[] };
     /**
      * The binding connectors its own body declares with `bind a = b;` or
      * `binding n bind a = b;` (SysML 8.2.2.13.3 `BindingConnectorAsUsage`):

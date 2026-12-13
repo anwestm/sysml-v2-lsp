@@ -350,6 +350,10 @@ export interface RelationshipDTO {
 
     /** For a connection or allocation: the multiplicity its source end declares, as written (`[1]`). */
     sourceMultiplicity?: string;
+    /** For an import: what it imports (`membership`, `membership-deep`, `namespace-shallow`, `namespace-deep`). */
+    importKind?: string;
+    /** For an import: its visibility (`public`, `private`, `protected`). */
+    visibility?: string;
 
     /** For a connection or allocation: the multiplicity its target end declares, as written. */
     targetMultiplicity?: string;

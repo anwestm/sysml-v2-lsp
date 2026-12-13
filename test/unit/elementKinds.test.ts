@@ -125,8 +125,11 @@ describe('element kinds of KerML\'s declarations (KerML 8.2, 8.3)', () => {
             const reps = elements.filter(e => e.type === 'rep');
             expect(reps.map(e => e.name), uri).toEqual(['r', '']);
             for (const rep of reps) {
-                const { isAnonymous: _, ...declared } = rep.attributes;
+                // Only its language and its body as text: nothing in the body is read as notation.
+                const { isAnonymous: _, body: text, language, ...declared } = rep.attributes;
                 expect(declared, uri).toEqual({});
+                expect(['py', 'alf'], uri).toContain(language);
+                expect(text, uri).toBe('x : float; :> Base; :>> y; = 3; [1..*] #Meta; doc /* d');
                 expect(rep.relationships, uri).toEqual([]);
             }
             const symbols = dm.getSymbolTable(uri)!.getSymbolsForUri(uri).filter(sym => sym.kind === KerMLElementKind.TextualRepresentation);
@@ -381,13 +384,13 @@ describe('the language of elements and relationships', () => {
         return flat(new SysMLModelProvider(dm).getModel(uri, 1, ['elements']).elements as ModelElement[]);
     };
 
-    it('gives a dependency and a metadata annotation elements in KerML only, as SysML reports neither', () => {
+    it('gives a dependency an element in KerML and SysML, and a metadata annotation one in KerML only', () => {
         const text = 'package P { classifier A; classifier B; metaclass M; dependency d from A to B; classifier C { @M; } }\n';
         const dm = new DocumentManager();
         dm.parse(TextDocument.create('file:///d/k.kerml', 'kerml', 1, text));
         dm.parse(TextDocument.create('file:///d/s.sysml', 'sysml', 1, 'package P { part def A; part def B; metadata def M; dependency d from A to B; part def C { @M; } }\n'));
         expect(elementsOf(dm, 'file:///d/k.kerml').map(e => e.type)).toEqual(['package', 'classifier', 'classifier', 'metaclass', 'dependency', 'classifier', 'metadata']);
-        expect(elementsOf(dm, 'file:///d/s.sysml').map(e => e.type)).toEqual(['package', 'part def', 'part def', 'metadata def', 'part def']);
+        expect(elementsOf(dm, 'file:///d/s.sysml').map(e => e.type)).toEqual(['package', 'part def', 'part def', 'metadata def', 'dependency', 'part def']);
     });
 
     it('reports each relationship with the language defining it', () => {

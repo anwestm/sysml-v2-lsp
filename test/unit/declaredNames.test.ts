@@ -208,10 +208,12 @@ describe('sysml/model declared names', () => {
     }
 }
 `);
-        expect(longNames(membersOf(all, 'v'))).toEqual([
+        expect(longNames(membersOf(all, 'v').filter(e => e.type !== 'comment'))).toEqual([
             { name: 'wheels', declaredName: null },
             { name: 'spare', declaredName: null },
         ]);
+        // The comments are elements of their own, with no name.
+        expect(membersOf(all, 'v').filter(e => e.type === 'comment').map(e => e.declaredName)).toEqual([null, null]);
     });
 
     it('reports names spelled like keywords as declared names', () => {
