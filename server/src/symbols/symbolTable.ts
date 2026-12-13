@@ -1299,7 +1299,10 @@ export class SymbolTable {
             name,
             declaration,
             specialization: declaration === undefined ? undefined : this.anonymousSpecialization(ctx, specializationPart),
-            ends: this.extractConnectorEnds(ctx, kind),
+            ...this.extractConnectorEndDetails(ctx, kind),
+            aliasTarget: kind === KerMLElementKind.Alias ? this.extractAliasTarget(ctx) : undefined,
+            stateActionKind: this.stateActionKindOf(ctx),
+            ...this.extractOwnBodyMembers(ctx, kind),
             // A placeholder: the document's symbol IDs are assigned at the end of `build` (`ElementRegistry`).
             symbolId: '',
             shortName,
@@ -1328,6 +1331,8 @@ export class SymbolTable {
             target: transition?.target,
             flowDetails,
             transitionTrigger: transition?.trigger,
+            transitionGuard: transition?.guard,
+            transitionEffect: transition?.effect,
             controlFlows: controlFlows && controlFlows.length > 0 ? controlFlows : undefined,
             children: [],
             multiplicity,
@@ -1386,12 +1391,16 @@ export class SymbolTable {
         source?: string;
         target?: string;
         trigger?: string;
+        guard?: string;
+        effect?: string;
     } {
         let declaredName: string | undefined;
         let shortName: string | undefined;
         let source: string | undefined;
         let target: string | undefined;
         let trigger: string | undefined;
+        let guard: string | undefined;
+        let effect: string | undefined;
 
         for (let i = 0; i < ctx.getChildCount(); i++) {
             const child = ctx.getChild(i);
@@ -1409,14 +1418,217 @@ export class SymbolTable {
                     this.language.grammar.kermlRule(KerMLParser.RULE_ownedReferenceSubsetting),
                 );
             } else if (child.ruleIndex === this.language.grammar.sysmlRule(SysMLv2Parser.RULE_triggerActionMember)) {
-                trigger = this.findRuleText(
-                    child,
-                    this.language.grammar.sysmlRule(SysMLv2Parser.RULE_payloadParameterMember),
-                );
+                trigger = this.triggerText(child);
+            } else if (child.ruleIndex === this.language.grammar.sysmlRule(SysMLv2Parser.RULE_guardExpressionMember)) {
+                guard = this.guardText(child);
+            } else if (child.ruleIndex === this.language.grammar.sysmlRule(SysMLv2Parser.RULE_effectBehaviorMember)) {
+                effect = this.effectText(child);
             }
         }
 
-        return { declaredName, shortName, source, target, trigger };
+        return { declaredName, shortName, source, target, trigger, guard, effect };
+    }
+
+    /**
+     * `ctx` as written: its tokens, each exactly as in the source, with one space
+     * wherever the source has whitespace or a comment between two of them.
+     */
+    private writtenText(ctx: ParserRuleContext | undefined): string | undefined {
+        return ctx ? this.tokensText(this.subtreeTokens(ctx)) : undefined;
+    }
+
+    /** A trigger action member's payload as written (`Sig`, `after 5 [SI::s]`; SysML 8.2.2.18.3). */
+    private triggerText(member: ParserRuleContext): string | undefined {
+        const payload: ParserRuleContext[] = [];
+        this.collectDescendantRules(member, this.language.grammar.sysmlRule(SysMLv2Parser.RULE_payloadParameterMember), payload);
+        return this.writtenText(payload[0]);
+    }
+
+    /** A guard expression member's expression as written, without `if` (SysML 8.2.2.18.3). */
+    private guardText(member: ParserRuleContext): string | undefined {
+        return this.writtenText(this.childRule(member, this.language.grammar.kermlRule(KerMLParser.RULE_ownedExpression)));
+    }
+
+    /** An effect behavior member's action as written, without `do` (SysML 8.2.2.18.3). */
+    private effectText(member: ParserRuleContext): string | undefined {
+        return this.writtenText(this.childRule(member, this.language.grammar.sysmlRule(SysMLv2Parser.RULE_effectBehaviorUsage)));
+    }
+
+    /** The first reference of `ctx`, as `extractConnectorEnds` reads one. */
+    private firstReference(ctx: ParserRuleContext): string | undefined {
+        const references: ParserRuleContext[] = [];
+        this.collectDescendantRules(ctx, this.language.grammar.kermlRule(KerMLParser.RULE_ownedReferenceSubsetting), references);
+        return references[0] ? this.cleanTransitionText(references[0].getText()) : undefined;
+    }
+
+    /** An alias member's target as written (KerML 8.2.3.4.4 `AliasMember`: `alias A for P::B;`). */
+    private extractAliasTarget(ctx: ParserRuleContext): string | undefined {
+        if (ctx.ruleIndex !== this.language.grammar.kermlRule(KerMLParser.RULE_aliasMember)) return undefined;
+        return this.writtenText(this.childRule(ctx, this.language.grammar.kermlRule(KerMLParser.RULE_qualifiedName)));
+    }
+
+    /** For a state's `entry`, `do` or `exit` perform action usage: which one (SysML 8.2.2.18.2). */
+    private stateActionKindOf(ctx: ParserRuleContext): SysMLSymbol['stateActionKind'] {
+        const g = this.language.grammar;
+        if (this.language.id !== 'sysml' || ctx.ruleIndex !== g.sysmlRule(SysMLv2Parser.RULE_statePerformActionUsage)) return undefined;
+        const member = ctx.parent?.parent;
+        if (!member) return undefined;
+        return member.ruleIndex === g.sysmlRule(SysMLv2Parser.RULE_entryActionMember) ? 'entry'
+            : member.ruleIndex === g.sysmlRule(SysMLv2Parser.RULE_doActionMember) ? 'do'
+                : member.ruleIndex === g.sysmlRule(SysMLv2Parser.RULE_exitActionMember) ? 'exit'
+                    : undefined;
+    }
+
+    /**
+     * What an element's own body declares that has no symbol of its own: its
+     * binding connectors, metadata usages, state actions, entry transitions and
+     * target transitions (see `SysMLSymbol`). Never what a nested element's body declares.
+     */
+    private extractOwnBodyMembers(ctx: ParserRuleContext, kind: SysMLElementKind | KerMLElementKind): Pick<SysMLSymbol,
+        'ownedBindings' | 'ownedMetadata' | 'stateActions' | 'entryTransitions' | 'targetTransitions'> {
+        if (this.language.id !== 'sysml' || kind === KerMLElementKind.Comment || kind === KerMLElementKind.Doc
+            || kind === KerMLElementKind.TextualRepresentation) return {};
+        const g = this.language.grammar;
+        const ownedBindings: NonNullable<SysMLSymbol['ownedBindings']> = [];
+        const ownedMetadata: NonNullable<SysMLSymbol['ownedMetadata']> = [];
+        const stateActions: NonNullable<SysMLSymbol['stateActions']> = [];
+        const entryTransitions: NonNullable<SysMLSymbol['entryTransitions']> = [];
+        const targetTransitions: NonNullable<SysMLSymbol['targetTransitions']> = [];
+        const actionKinds = new Map<number, 'entry' | 'do' | 'exit'>([
+            [g.sysmlRule(SysMLv2Parser.RULE_entryActionMember), 'entry'],
+            [g.sysmlRule(SysMLv2Parser.RULE_doActionMember), 'do'],
+            [g.sysmlRule(SysMLv2Parser.RULE_exitActionMember), 'exit'],
+        ]);
+
+        const visit = (node: ParserRuleContext): void => {
+            for (let i = 0; i < node.getChildCount(); i++) {
+                const child = node.getChild(i);
+                if (!(child instanceof ParserRuleContext) || this.language.declaresElement(child.ruleIndex)) continue;
+                const rule = child.ruleIndex;
+                if (rule === g.sysmlRule(SysMLv2Parser.RULE_bindingConnectorAsUsage)) {
+                    const binding = this.bindingOf(child);
+                    if (binding) ownedBindings.push(binding);
+                    continue;
+                }
+                if (rule === g.kermlRule(KerMLParser.RULE_metadataFeature)) {
+                    const metadata = this.metadataOf(child);
+                    if (metadata) ownedMetadata.push(metadata);
+                    continue;
+                }
+                const actionKind = actionKinds.get(rule);
+                if (actionKind) {
+                    const usage = this.childRule(child, g.sysmlRule(SysMLv2Parser.RULE_stateActionUsage));
+                    stateActions.push({ kind: actionKind, text: (this.writtenText(usage) ?? '').replace(/\s*;$/, '') });
+                    continue;
+                }
+                if (rule === g.sysmlRule(SysMLv2Parser.RULE_entryTransitionMember)) {
+                    const target = this.firstReference(child);
+                    const guardMember: ParserRuleContext[] = [];
+                    this.collectDescendantRules(child, g.sysmlRule(SysMLv2Parser.RULE_guardExpressionMember), guardMember);
+                    const guard = guardMember[0] && this.guardText(guardMember[0]);
+                    if (target) entryTransitions.push({ target, ...(guard ? { guard } : {}) });
+                    continue;
+                }
+                if (rule === g.sysmlRule(SysMLv2Parser.RULE_stateBodyItem)) {
+                    targetTransitions.push(...this.targetTransitionsOf(child));
+                }
+                visit(child);
+            }
+        };
+        visit(ctx);
+        return {
+            ownedBindings: ownedBindings.length > 0 ? ownedBindings : undefined,
+            ownedMetadata: ownedMetadata.length > 0 ? ownedMetadata : undefined,
+            stateActions: stateActions.length > 0 ? stateActions : undefined,
+            entryTransitions: entryTransitions.length > 0 ? entryTransitions : undefined,
+            targetTransitions: targetTransitions.length > 0 ? targetTransitions : undefined,
+        };
+    }
+
+    /** A `bind a = b;` or `binding n bind a = b;` member's ends and name (SysML 8.2.2.13.3). */
+    private bindingOf(ctx: ParserRuleContext): { name?: string; ends: [string, string] } | undefined {
+        if (this.hasErrorNode(ctx)) return undefined;
+        const g = this.language.grammar;
+        const ends = g.children(ctx, g.kermlRule(KerMLParser.RULE_connectorEndMember)).map(end => this.firstReference(end));
+        if (ends.length !== 2 || !ends[0] || !ends[1]) return undefined;
+        const declaration = this.childRule(ctx, g.sysmlRule(SysMLv2Parser.RULE_usageDeclaration));
+        const identification = declaration && this.childRule(declaration, g.kermlRule(KerMLParser.RULE_identification));
+        const name = identification ? this.parseIdentification(identification).name : undefined;
+        return { ...(name ? { name } : {}), ends: [ends[0], ends[1]] };
+    }
+
+    /**
+     * A metadata usage written in a body (`@M { a = 1; }`, `metadata m : M about x;`;
+     * SysML 8.2.2.27): its definition and the values its body gives its features.
+     */
+    private metadataOf(ctx: ParserRuleContext): NonNullable<SysMLSymbol['ownedMetadata']>[number] | undefined {
+        if (this.hasErrorNode(ctx)) return undefined;
+        const g = this.language.grammar;
+        const declaration = this.childRule(ctx, g.kermlRule(KerMLParser.RULE_metadataFeatureDeclaration));
+        const typing = declaration && this.childRule(declaration, g.kermlRule(KerMLParser.RULE_ownedFeatureTyping));
+        const definition = this.cleanTransitionText(typing?.getText() ?? '');
+        if (!definition) return undefined;
+        const identification = declaration && this.childRule(declaration, g.kermlRule(KerMLParser.RULE_identification));
+        const name = identification ? this.parseIdentification(identification).name : undefined;
+        const values: { feature: string; value: string }[] = [];
+        const body = this.childRule(ctx, g.kermlRule(KerMLParser.RULE_metadataBody));
+        for (const member of g.children(body, g.sysmlRule(SysMLv2Parser.RULE_metadataBodyUsageMember))) {
+            const usage = this.childRule(member, g.sysmlRule(SysMLv2Parser.RULE_metadataBodyUsage));
+            const feature = usage && this.cleanTransitionText(this.childRule(usage, g.kermlRule(KerMLParser.RULE_ownedRedefinition))?.getText() ?? '');
+            const valuePart = usage && this.childRule(usage, g.kermlRule(KerMLParser.RULE_valuePart));
+            const value = this.writtenText(valuePart)?.replace(/^(default\s*)?:?=\s*/, '');
+            if (feature && value) values.push({ feature, value });
+        }
+        return { ...(name ? { name } : {}), definition, values };
+    }
+
+    /**
+     * The transitions a state body item writes after its behavior usage
+     * (`state s; accept T if g do a then t;`, SysML 8.2.2.18.2 `TargetTransitionUsage`),
+     * from that usage to each target.
+     */
+    private targetTransitionsOf(item: ParserRuleContext): NonNullable<SysMLSymbol['targetTransitions']> {
+        const g = this.language.grammar;
+        const members = g.children(item, g.sysmlRule(SysMLv2Parser.RULE_targetTransitionUsageMember));
+        if (members.length === 0) return [];
+        const behavior = this.childRule(item, g.sysmlRule(SysMLv2Parser.RULE_behaviorUsageMember));
+        const usage = behavior && this.firstDeclaringDescendant(behavior);
+        const identification = usage && this.ownIdentification(usage);
+        const source = identification?.name ?? identification?.shortName;
+        if (!source) return [];
+        const transitions: NonNullable<SysMLSymbol['targetTransitions']> = [];
+        for (const member of members) {
+            const transition = this.childRule(member, g.sysmlRule(SysMLv2Parser.RULE_targetTransitionUsage));
+            if (!transition || this.hasErrorNode(transition)) continue;
+            const succession = this.childRule(transition, g.sysmlRule(SysMLv2Parser.RULE_transitionSuccessionMember));
+            const target = succession && this.firstReference(succession);
+            if (!target) continue;
+            const trigger = this.childRule(transition, g.sysmlRule(SysMLv2Parser.RULE_triggerActionMember));
+            const guard = this.childRule(transition, g.sysmlRule(SysMLv2Parser.RULE_guardExpressionMember));
+            const effect = this.childRule(transition, g.sysmlRule(SysMLv2Parser.RULE_effectBehaviorMember));
+            const triggerText = trigger && this.triggerText(trigger);
+            const guardText = guard && this.guardText(guard);
+            const effectText = effect && this.effectText(effect);
+            transitions.push({
+                source: joinQualifiedName([source]), target,
+                ...(triggerText ? { trigger: triggerText } : {}),
+                ...(guardText ? { guard: guardText } : {}),
+                ...(effectText ? { effect: effectText } : {}),
+            });
+        }
+        return transitions;
+    }
+
+    /** The first context below `ctx` that declares an element. */
+    private firstDeclaringDescendant(ctx: ParserRuleContext): ParserRuleContext | undefined {
+        for (let i = 0; i < ctx.getChildCount(); i++) {
+            const child = ctx.getChild(i);
+            if (!(child instanceof ParserRuleContext)) continue;
+            if (this.language.declaresElement(child.ruleIndex)) return child;
+            const found = this.firstDeclaringDescendant(child);
+            if (found) return found;
+        }
+        return undefined;
     }
 
     /** Extract the payload type and both endpoint paths from a flow declaration. */
@@ -1858,7 +2070,14 @@ export class SymbolTable {
      * without ends, or one with an end member that has a syntax error or lacks
      * its reference.
      */
-    private extractConnectorEnds(ctx: ParserRuleContext, kind: SysMLElementKind | KerMLElementKind): string[] | undefined {
+    private extractConnectorEndDetails(ctx: ParserRuleContext, kind: SysMLElementKind | KerMLElementKind): Pick<SysMLSymbol, 'ends' | 'endMultiplicities'> {
+        const ends = this.extractConnectorEnds(ctx, kind);
+        if (!ends) return {};
+        const multiplicities = ends.multiplicities.some(m => m !== undefined) ? ends.multiplicities : undefined;
+        return { ends: ends.paths, ...(multiplicities ? { endMultiplicities: multiplicities } : {}) };
+    }
+
+    private extractConnectorEnds(ctx: ParserRuleContext, kind: SysMLElementKind | KerMLElementKind): { paths: string[]; multiplicities: (string | undefined)[] } | undefined {
         const g = this.language.grammar;
         const endPartRule = kind === SysMLElementKind.ConnectionUsage || kind === SysMLElementKind.AllocationUsage
             ? g.sysmlRule(SysMLv2Parser.RULE_connectorPart)
@@ -1883,13 +2102,17 @@ export class SymbolTable {
         // An end member with a syntax error, or without its reference, leaves the
         // element without ends, so no end takes the place of one written wrongly.
         const ends: string[] = [];
+        const multiplicities: (string | undefined)[] = [];
         for (const member of members) {
             const references: ParserRuleContext[] = [];
             this.collectDescendantRules(member, g.kermlRule(KerMLParser.RULE_ownedReferenceSubsetting), references);
             if (references.length === 0 || this.hasErrorNode(member)) return undefined;
             ends.push(references[0].getText());
+            const multiplicity: ParserRuleContext[] = [];
+            this.collectDescendantRules(member, g.kermlRule(KerMLParser.RULE_ownedCrossMultiplicityMember), multiplicity);
+            multiplicities.push(this.writtenText(multiplicity[0]));
         }
-        return ends.length > 0 ? ends : undefined;
+        return ends.length > 0 ? { paths: ends, multiplicities } : undefined;
     }
 
     /** Whether the parser's error recovery left an error node anywhere below `ctx`. */
@@ -3074,14 +3297,12 @@ export class SymbolTable {
             if (!(child instanceof ParserRuleContext)) continue;
             const ri = child.ruleIndex;
             if (ri === this.language.grammar.kermlRule(KerMLParser.RULE_elementFilterMember)) {
-                // elementFilterMember → memberPrefix FILTER ownedExpression SEMI
-                // Extract the expression text (e.g., "@ SysML::PartUsage")
-                const text = this.extractFullExposeText(child);
-                if (text) {
-                    // Clean up: remove 'filter' keyword prefix and semicolons
-                    const cleaned = text.replace(/^filter/i, '').replace(/;$/g, '').trim();
-                    if (cleaned) filters.push(cleaned);
-                }
+                // elementFilterMember → memberPrefix FILTER ownedExpression SEMI: the
+                // expression as written, one space wherever the source has whitespace
+                // (`@Safety or @Security`, `@ SysML::PartUsage`).
+                const expression = this.childRule(child, this.language.grammar.kermlRule(KerMLParser.RULE_ownedExpression));
+                const text = this.writtenText(expression)?.trim();
+                if (text) filters.push(text);
             } else if (
                 ri === this.language.grammar.sysmlRule(SysMLv2Parser.RULE_viewBody) ||
                 ri === this.language.grammar.sysmlRule(SysMLv2Parser.RULE_viewBodyItem) ||

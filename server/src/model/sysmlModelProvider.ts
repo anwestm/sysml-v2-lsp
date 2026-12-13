@@ -432,6 +432,18 @@ export class SysMLModelProvider {
             if (symbol.featureValue.isInitial) attributes['isInitial'] = true;
         }
 
+        if (symbol.aliasTarget) {
+            attributes['aliasTarget'] = symbol.aliasTarget;
+        }
+        if (symbol.stateActionKind) {
+            attributes['stateAction'] = symbol.stateActionKind;
+        }
+        if (symbol.kind === SysMLElementKind.TransitionUsage) {
+            if (symbol.transitionTrigger) attributes['trigger'] = symbol.transitionTrigger;
+            if (symbol.transitionGuard) attributes['guard'] = symbol.transitionGuard;
+            if (symbol.transitionEffect) attributes['effect'] = symbol.transitionEffect;
+        }
+
         // Inline relationships for this element
         const relationships: RelationshipDTO[] = [];
 
@@ -440,6 +452,7 @@ export class SysMLModelProvider {
         if (connectorRelationship) relationships.push(connectorRelationship);
         const flowRelationship = this.flowRelationship(symbol);
         if (flowRelationship) relationships.push(flowRelationship);
+        relationships.push(...this.bodyRelationships(symbol));
 
         return {
             type: getKind(symbol.kind),
@@ -454,7 +467,78 @@ export class SysMLModelProvider {
             children,
             attributes,
             relationships,
+            ...(symbol.ends && {
+                ends: symbol.ends.map((path, i) => {
+                    const multiplicity = symbol.endMultiplicities?.[i];
+                    return { path: this.cleanEndPath(path), ...(multiplicity ? { multiplicity } : {}) };
+                }),
+            }),
+            ...(symbol.ownedMetadata && { metadata: symbol.ownedMetadata }),
+            ...(symbol.stateActions && { stateActions: symbol.stateActions }),
         };
+    }
+
+    /** An end path as `extractConnectionEndpoints` reports one: quotes removed from simple names. */
+    private cleanEndPath(path: string): string {
+        return path.replace(/'([A-Za-z_][A-Za-z0-9_]*)'/g, '$1');
+    }
+
+    /**
+     * The relationships an element's body declares without an element of their
+     * own: its `bind a = b;` bindings, the transitions written after its states,
+     * and its entry transitions (SysML 8.2.2.13.3, 8.2.2.18.2).
+     */
+    private bodyRelationships(symbol: SysMLSymbol): RelationshipDTO[] {
+        const relationships: RelationshipDTO[] = [];
+        for (const binding of symbol.ownedBindings ?? []) {
+            relationships.push({
+                type: 'binding',
+                language: 'sysml',
+                source: binding.ends[0],
+                target: binding.ends[1],
+                ...(binding.name ? { name: binding.name } : {}),
+                ownerId: symbol.symbolId,
+            });
+        }
+        for (const transition of symbol.targetTransitions ?? []) {
+            relationships.push({
+                type: 'transition',
+                language: 'sysml',
+                source: transition.source,
+                target: transition.target,
+                ...(transition.trigger ? { name: transition.trigger, trigger: transition.trigger } : {}),
+                ...(transition.guard ? { guard: transition.guard } : {}),
+                ...(transition.effect ? { effect: transition.effect } : {}),
+                ownerId: symbol.symbolId,
+            });
+        }
+        for (const entry of symbol.entryTransitions ?? []) {
+            relationships.push({
+                type: 'entryTransition',
+                language: 'sysml',
+                source: nameText(symbol),
+                sourceId: symbol.symbolId,
+                target: entry.target,
+                ...(entry.guard ? { guard: entry.guard } : {}),
+            });
+        }
+        return relationships;
+    }
+
+    /** A connection's or allocation's two ends from its parse tree, else as its text gives them. */
+    private binaryEnds(symbol: SysMLSymbol, lines: string[]): { source: string; target: string; sourceMultiplicity?: string; targetMultiplicity?: string } | undefined {
+        if (symbol.ends) {
+            if (symbol.ends.length !== 2) return undefined;
+            const [sourceMultiplicity, targetMultiplicity] = symbol.endMultiplicities ?? [];
+            return {
+                source: this.cleanEndPath(symbol.ends[0]),
+                target: this.cleanEndPath(symbol.ends[1]),
+                ...(sourceMultiplicity ? { sourceMultiplicity } : {}),
+                ...(targetMultiplicity ? { targetMultiplicity } : {}),
+            };
+        }
+        const ends = this.extractConnectionEndpoints(symbol, lines);
+        return ends.length === 2 ? { source: ends[0], target: ends[1] } : undefined;
     }
 
     /**
@@ -580,13 +664,12 @@ export class SysMLModelProvider {
 
             // Connection usages create connection relationships
             if (symbol.kind === SysMLElementKind.ConnectionUsage) {
-                const connectionTargets = this.extractConnectionEndpoints(symbol, lines);
-                if (connectionTargets.length === 2) {
+                const ends = this.binaryEnds(symbol, lines);
+                if (ends) {
                     relationships.push({
                         type: 'connection',
                         language: symbol.language,
-                        source: connectionTargets[0],
-                        target: connectionTargets[1],
+                        ...ends,
                         name: symbol.name,
                         symbolId: symbol.symbolId,
                     });
@@ -611,24 +694,28 @@ export class SysMLModelProvider {
                     source: symbol.source,
                     target: symbol.target,
                     name: symbol.transitionTrigger,
+                    ...(symbol.transitionTrigger ? { trigger: symbol.transitionTrigger } : {}),
+                    ...(symbol.transitionGuard ? { guard: symbol.transitionGuard } : {}),
+                    ...(symbol.transitionEffect ? { effect: symbol.transitionEffect } : {}),
                     symbolId: symbol.symbolId,
                 });
             }
 
             // Allocation usages create allocation relationships
             if (symbol.kind === SysMLElementKind.AllocationUsage) {
-                const allocTargets = this.extractConnectionEndpoints(symbol, lines);
-                if (allocTargets.length === 2) {
+                const ends = this.binaryEnds(symbol, lines);
+                if (ends) {
                     relationships.push({
                         type: 'allocation',
                         language: symbol.language,
-                        source: allocTargets[0],
-                        target: allocTargets[1],
+                        ...ends,
                         name: symbol.name,
                         symbolId: symbol.symbolId,
                     });
                 }
             }
+
+            relationships.push(...this.bodyRelationships(symbol));
 
             // Scan for relationship keywords in the element text
             const elementText = this.getElementText(symbol, lines);
