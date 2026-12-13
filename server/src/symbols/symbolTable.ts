@@ -1302,6 +1302,7 @@ export class SymbolTable {
             ...this.extractConnectorEndDetails(ctx, kind),
             aliasTarget: kind === KerMLElementKind.Alias ? this.extractAliasTarget(ctx) : undefined,
             stateActionKind: this.stateActionKindOf(ctx),
+            isParallel: this.isParallelState(ctx) || undefined,
             ...this.extractOwnBodyMembers(ctx, kind),
             // A placeholder: the document's symbol IDs are assigned at the end of `build` (`ElementRegistry`).
             symbolId: '',
@@ -1468,6 +1469,15 @@ export class SymbolTable {
     }
 
     /** For a state's `entry`, `do` or `exit` perform action usage: which one (SysML 8.2.2.18.2). */
+    /** `state s parallel { … }`: PARALLEL in the state's own body (SysML 8.2.2.18.2 `StateDefBody`, `StateUsageBody`). */
+    private isParallelState(ctx: ParserRuleContext): boolean {
+        const g = this.language.grammar;
+        if (this.language.id !== 'sysml') return false;
+        const body = this.childRule(ctx, g.sysmlRule(SysMLv2Parser.RULE_stateDefBody))
+            ?? this.childRule(ctx, g.sysmlRule(SysMLv2Parser.RULE_stateUsageBody));
+        return !!body && body.getChildCount() > 0 && body.getChild(0)?.getText() === 'parallel';
+    }
+
     private stateActionKindOf(ctx: ParserRuleContext): SysMLSymbol['stateActionKind'] {
         const g = this.language.grammar;
         if (this.language.id !== 'sysml' || ctx.ruleIndex !== g.sysmlRule(SysMLv2Parser.RULE_statePerformActionUsage)) return undefined;
@@ -1485,7 +1495,7 @@ export class SymbolTable {
      * target transitions (see `SysMLSymbol`). Never what a nested element's body declares.
      */
     private extractOwnBodyMembers(ctx: ParserRuleContext, kind: SysMLElementKind | KerMLElementKind): Pick<SysMLSymbol,
-        'ownedBindings' | 'ownedMetadata' | 'stateActions' | 'entryTransitions' | 'targetTransitions'> {
+        'ownedBindings' | 'ownedMetadata' | 'stateActions' | 'entryTransitions' | 'targetTransitions' | 'ownedSuccessions'> {
         if (this.language.id !== 'sysml' || kind === KerMLElementKind.Comment || kind === KerMLElementKind.Doc
             || kind === KerMLElementKind.TextualRepresentation) return {};
         const g = this.language.grammar;
@@ -1494,6 +1504,10 @@ export class SymbolTable {
         const stateActions: NonNullable<SysMLSymbol['stateActions']> = [];
         const entryTransitions: NonNullable<SysMLSymbol['entryTransitions']> = [];
         const targetTransitions: NonNullable<SysMLSymbol['targetTransitions']> = [];
+        const ownedSuccessions: NonNullable<SysMLSymbol['ownedSuccessions']> = [];
+        const unnamedNodes = new Map<string, number>();
+        let previous: string | undefined;
+        let previousState: string | undefined;
         const actionKinds = new Map<number, 'entry' | 'do' | 'exit'>([
             [g.sysmlRule(SysMLv2Parser.RULE_entryActionMember), 'entry'],
             [g.sysmlRule(SysMLv2Parser.RULE_doActionMember), 'do'],
@@ -1531,6 +1545,24 @@ export class SymbolTable {
                 }
                 if (rule === g.sysmlRule(SysMLv2Parser.RULE_stateBodyItem)) {
                     targetTransitions.push(...this.targetTransitionsOf(child));
+                    previousState = this.stateBodySuccession(child, previousState, unnamedNodes, ownedSuccessions);
+                }
+                if (rule === g.sysmlRule(SysMLv2Parser.RULE_actionBodyItem)) {
+                    previous = this.actionBodySuccessions(child, previous, unnamedNodes, ownedSuccessions);
+                }
+                if (rule === g.sysmlRule(SysMLv2Parser.RULE_successionAsUsage) && !this.hasErrorNode(child)) {
+                    const ends = g.children(child, g.kermlRule(KerMLParser.RULE_connectorEndMember)).map(end => this.firstReference(end));
+                    if (ends.length === 2 && ends[0] && ends[1]) ownedSuccessions.push({ source: ends[0], target: ends[1] });
+                    continue;
+                }
+                if (rule === g.sysmlRule(SysMLv2Parser.RULE_guardedSuccession) && !this.hasErrorNode(child)) {
+                    const source = this.cleanTransitionText(this.childRule(child, g.kermlRule(KerMLParser.RULE_featureChainMember))?.getText() ?? '');
+                    const succession = this.childRule(child, g.sysmlRule(SysMLv2Parser.RULE_transitionSuccessionMember));
+                    const target = succession && this.firstReference(succession);
+                    const guardMember = this.childRule(child, g.sysmlRule(SysMLv2Parser.RULE_guardExpressionMember));
+                    const guard = guardMember && this.guardText(guardMember);
+                    if (source && target) ownedSuccessions.push({ source, target, ...(guard ? { guard } : {}) });
+                    continue;
                 }
                 visit(child);
             }
@@ -1542,7 +1574,119 @@ export class SymbolTable {
             stateActions: stateActions.length > 0 ? stateActions : undefined,
             entryTransitions: entryTransitions.length > 0 ? entryTransitions : undefined,
             targetTransitions: targetTransitions.length > 0 ? targetTransitions : undefined,
+            ownedSuccessions: ownedSuccessions.length > 0 ? ownedSuccessions : undefined,
         };
+    }
+
+    /**
+     * The successions an action body item gives (SysML 8.2.2.17.2 `ActionBodyItem`):
+     * `first x;` makes `x` the previous node; a node member preceded by `then`
+     * succeeds the previous node and becomes it; each `then y;`, `if g then y;`
+     * and `else y;` after an item goes from that item's node. Returns the
+     * previous node after the item.
+     */
+    private actionBodySuccessions(
+        item: ParserRuleContext,
+        previous: string | undefined,
+        unnamedNodes: Map<string, number>,
+        out: NonNullable<SysMLSymbol['ownedSuccessions']>,
+    ): string | undefined {
+        if (this.hasErrorNode(item)) return previous;
+        const g = this.language.grammar;
+        let node: string | undefined;
+        const initial = this.childRule(item, g.sysmlRule(SysMLv2Parser.RULE_initialNodeMember));
+        const behavior = this.childRule(item, g.sysmlRule(SysMLv2Parser.RULE_actionBehaviorMember));
+        if (initial) {
+            node = this.cleanTransitionText(this.childRule(initial, g.kermlRule(KerMLParser.RULE_qualifiedName))?.getText() ?? '');
+        } else if (behavior) {
+            node = this.behaviorNodeName(behavior, unnamedNodes);
+            if (node && previous && this.childRule(item, g.sysmlRule(SysMLv2Parser.RULE_sourceSuccessionMember))) {
+                out.push({ source: previous, target: node });
+            }
+        } else {
+            return previous;
+        }
+        if (!node) return previous;
+        for (const member of g.children(item, g.sysmlRule(SysMLv2Parser.RULE_actionTargetSuccessionMember))) {
+            const succession = this.childRule(member, g.sysmlRule(SysMLv2Parser.RULE_actionTargetSuccession));
+            if (!succession) continue;
+            const plain = this.childRule(succession, g.sysmlRule(SysMLv2Parser.RULE_targetSuccession));
+            const guarded = this.childRule(succession, g.sysmlRule(SysMLv2Parser.RULE_guardedTargetSuccession));
+            const otherwise = this.childRule(succession, g.sysmlRule(SysMLv2Parser.RULE_defaultTargetSuccession));
+            if (plain) {
+                const end = this.childRule(plain, g.kermlRule(KerMLParser.RULE_connectorEndMember));
+                const target = end && this.firstReference(end);
+                if (target) out.push({ source: node, target });
+            } else if (guarded) {
+                const target = this.firstReference(guarded);
+                const guardMember = this.childRule(guarded, g.sysmlRule(SysMLv2Parser.RULE_guardExpressionMember));
+                const guard = guardMember && this.guardText(guardMember);
+                if (target) out.push({ source: node, target, ...(guard ? { guard } : {}) });
+            } else if (otherwise) {
+                const target = this.firstReference(otherwise);
+                if (target) out.push({ source: node, target, isElse: true });
+            }
+        }
+        return node;
+    }
+
+    /**
+     * `state a; then state b;` in a state body (SysML 8.2.2.18.2 `StateBodyItem`:
+     * `SourceSuccessionMember? BehaviorUsageMember`): a succession from the
+     * lexically previous state usage. Returns the previous state after the item.
+     */
+    private stateBodySuccession(
+        item: ParserRuleContext,
+        previous: string | undefined,
+        unnamedNodes: Map<string, number>,
+        out: NonNullable<SysMLSymbol['ownedSuccessions']>,
+    ): string | undefined {
+        const g = this.language.grammar;
+        if (this.hasErrorNode(item)) return previous;
+        const behavior = this.childRule(item, g.sysmlRule(SysMLv2Parser.RULE_behaviorUsageMember));
+        if (!behavior) return previous;
+        const node = this.behaviorNodeName(behavior, unnamedNodes);
+        if (node && previous && this.childRule(item, g.sysmlRule(SysMLv2Parser.RULE_sourceSuccessionMember))) {
+            out.push({ source: previous, target: node });
+        }
+        return node ?? previous;
+    }
+
+    /** The name a body's node goes by: its own, the one it performs, else its keyword and number (`decide#1`). */
+    private behaviorNodeName(member: ParserRuleContext, unnamedNodes: Map<string, number>): string | undefined {
+        const g = this.language.grammar;
+        const keywords: [number, string][] = [
+            [g.sysmlRule(SysMLv2Parser.RULE_forkNode), 'fork'],
+            [g.sysmlRule(SysMLv2Parser.RULE_joinNode), 'join'],
+            [g.sysmlRule(SysMLv2Parser.RULE_decisionNode), 'decide'],
+            [g.sysmlRule(SysMLv2Parser.RULE_mergeNode), 'merge'],
+            [g.sysmlRule(SysMLv2Parser.RULE_terminateNode), 'terminate'],
+            [g.sysmlRule(SysMLv2Parser.RULE_acceptNode), 'accept'],
+            [g.sysmlRule(SysMLv2Parser.RULE_sendNode), 'send'],
+            [g.sysmlRule(SysMLv2Parser.RULE_assignmentNode), 'assign'],
+        ];
+        const nodeRules = new Map(keywords);
+        let usage: ParserRuleContext | undefined;
+        const find = (ctx: ParserRuleContext): void => {
+            for (let i = 0; i < ctx.getChildCount() && !usage; i++) {
+                const child = ctx.getChild(i);
+                if (!(child instanceof ParserRuleContext)) continue;
+                if (this.language.declaresElement(child.ruleIndex) || nodeRules.has(child.ruleIndex)) usage = child;
+                else find(child);
+            }
+        };
+        find(member);
+        if (!usage) return undefined;
+        const identification = this.ownIdentification(usage);
+        const name = identification?.name ?? identification?.shortName;
+        if (name) return joinQualifiedName([name]);
+        const reference = this.findOwnHeaderRule(usage, g.kermlRule(KerMLParser.RULE_ownedReferenceSubsetting));
+        const referenced = reference && this.cleanTransitionText(reference.getText());
+        if (referenced) return referenced;
+        const keyword = nodeRules.get(usage.ruleIndex) ?? 'action';
+        const count = (unnamedNodes.get(keyword) ?? 0) + 1;
+        unnamedNodes.set(keyword, count);
+        return `${keyword}#${count}`;
     }
 
     /** A `bind a = b;` or `binding n bind a = b;` member's ends and name (SysML 8.2.2.13.3). */
