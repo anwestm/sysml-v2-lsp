@@ -526,6 +526,12 @@ const RE_IDENT_START = /^([A-Za-z_]\w*(?:::\w+)*)/;
  * Walks the ANTLR parse tree to extract declarations, and builds the element
  * registry of the workspace (`ElementRegistry`) from them.
  */
+/** Send, accept, assign, if and loop action usages (SysML 8.2.2.17.3). */
+const ACTION_NODE_KINDS: ReadonlySet<SysMLElementKind | KerMLElementKind> = new Set<SysMLElementKind | KerMLElementKind>([
+    SysMLElementKind.AcceptActionUsage, SysMLElementKind.SendActionUsage, SysMLElementKind.AssignmentActionUsage,
+    SysMLElementKind.IfActionUsage, SysMLElementKind.WhileLoopActionUsage, SysMLElementKind.ForLoopActionUsage,
+]);
+
 export class SymbolTable {
     /** Each symbol's owner, as declared in the parse tree; `parentId` is derived from it */
     private owners = new WeakMap<SysMLSymbol, SysMLSymbol>();
@@ -1206,7 +1212,12 @@ export class SymbolTable {
             ? this.extractFlowDetails(ctx)
             : undefined;
         const actionExpression = kind === SysMLElementKind.AcceptActionUsage || kind === SysMLElementKind.SendActionUsage
+            || kind === SysMLElementKind.AssignmentActionUsage
             ? this.actionExpressionOf(ctx)
+            : undefined;
+        const structured = kind === SysMLElementKind.IfActionUsage || kind === SysMLElementKind.WhileLoopActionUsage
+            || kind === SysMLElementKind.ForLoopActionUsage
+            ? this.structuredActionOf(ctx)
             : undefined;
 
         const effectiveName = this.effectiveNames?.get(rangeKey(range));
@@ -1262,8 +1273,11 @@ export class SymbolTable {
         // Of the declarations holding a body (comments, documentation, textual representations),
         // only a textual representation is a symbol whose declaration is read, so this suffices.
         const declaresFeatures = kind !== KerMLElementKind.TextualRepresentation;
+        // A send, accept, assign, if or loop action declares no type or direction of its own: a
+        // `: T` or `in` in its declaration belongs to its payload, iterator or range (8.2.2.17.3).
+        const actionNode = ACTION_NODE_KINDS.has(kind);
         // Extract type names for both usages (typing) and definitions (specialization)
-        const typeNames = !declaresFeatures ? []
+        const typeNames = !declaresFeatures || actionNode ? []
             : isFlow(kind)
                 ? this.extractFlowTypeNames(ctx)
                 : transition
@@ -1277,7 +1291,7 @@ export class SymbolTable {
         const documentation = declaresFeatures ? this.extractDocumentation(ctx) : undefined;
         const visibility = this.extractVisibility(ctx);
         const featureValue = declaresFeatures ? this.extractFeatureValue(ctx) : undefined;
-        const prefixKeywords = declaresFeatures ? this.extractPrefixKeywords(ctx) : [];
+        const prefixKeywords = declaresFeatures && !actionNode ? this.extractPrefixKeywords(ctx) : [];
         const ownedSpecializations = declaresFeatures ? this.extractOwnedSpecializations(ctx) : [];
         // Only extract multiplicity for usages
         const { multiplicity, multiplicityRange } = isUsageKind(kind) || isKerMLFeature(kind) ? this.extractMultiplicity(ctx) : {};
@@ -1335,6 +1349,7 @@ export class SymbolTable {
             target: transition?.target,
             flowDetails,
             ...(actionExpression ? { actionExpression } : {}),
+            ...(structured ? { structured } : {}),
             transitionTrigger: transition?.trigger,
             transitionGuard: transition?.guard,
             transitionEffect: transition?.effect,
@@ -1486,6 +1501,7 @@ export class SymbolTable {
         const g = this.language.grammar;
         const stateActionRules = [
             SysMLv2Parser.RULE_statePerformActionUsage, SysMLv2Parser.RULE_stateAcceptActionUsage, SysMLv2Parser.RULE_stateSendActionUsage,
+            SysMLv2Parser.RULE_stateAssignmentActionUsage,
         ];
         if (this.language.id !== 'sysml' || !stateActionRules.some(rule => ctx.ruleIndex === g.sysmlRule(rule))) return undefined;
         const member = ctx.parent?.parent;
@@ -1790,6 +1806,13 @@ export class SymbolTable {
         const g = this.language.grammar;
         const accept = this.findOwnHeaderRule(ctx, g.sysmlRule(SysMLv2Parser.RULE_acceptParameterPart));
         if (accept) return this.writtenText(accept);
+        // An assignment: everything after `assign` (`x := 1`, `a.b := c`).
+        const assignment = this.childRule(ctx, g.sysmlRule(SysMLv2Parser.RULE_assignmentNodeDeclaration));
+        if (assignment) {
+            const tokens = this.subtreeTokens(assignment);
+            const at = tokens.findIndex(token => token.type === SysMLv2Parser.ASSIGN);
+            return at >= 0 ? this.tokensText(tokens.slice(at + 1)) : undefined;
+        }
         const parts: ParserRuleContext[] = [];
         const holder = this.childRule(ctx, g.sysmlRule(SysMLv2Parser.RULE_sendNodeDeclaration)) ?? ctx;
         for (let i = 0; i < holder.getChildCount(); i++) {
@@ -1800,6 +1823,52 @@ export class SymbolTable {
         }
         const text = parts.map(part => this.writtenText(part)).filter(Boolean).join(' ');
         return text || undefined;
+    }
+
+    /**
+     * An if, while or for action usage's condition, iterator and body statements, as
+     * written (SysML 8.2.2.17.3 IfNode, WhileLoopNode, ForLoopNode).
+     */
+    private structuredActionOf(ctx: ParserRuleContext): SysMLSymbol['structured'] {
+        const g = this.language.grammar;
+        const rule = (index: number): number => g.sysmlRule(index);
+        let keywordBefore: number | undefined;
+        const ordered: { ctx: ParserRuleContext; after?: number }[] = [];
+        for (let i = 0; i < ctx.getChildCount(); i++) {
+            const child = ctx.getChild(i);
+            if (child instanceof TerminalNode) keywordBefore = child.symbol.type;
+            else if (child instanceof ParserRuleContext) {
+                ordered.push({ ctx: child, after: keywordBefore });
+            }
+        }
+        const text = (part: ParserRuleContext | undefined): string | undefined => part ? this.writtenText(part)?.trim() : undefined;
+        const statements = (body: ParserRuleContext | undefined): string[] | undefined => {
+            const parameter = body && this.childRule(body, rule(SysMLv2Parser.RULE_actionBodyParameter));
+            if (!parameter) return undefined;
+            return g.children(parameter, rule(SysMLv2Parser.RULE_actionBodyItem))
+                .map(item => (this.writtenText(item) ?? '').replace(/\s*;$/, '').trim())
+                .filter(Boolean);
+        };
+        const result: NonNullable<SysMLSymbol['structured']> = {};
+        const bodies = ordered.filter(part => part.ctx.ruleIndex === rule(SysMLv2Parser.RULE_actionBodyParameterMember));
+        for (const part of ordered) {
+            if (part.ctx.ruleIndex === rule(SysMLv2Parser.RULE_expressionParameterMember)) {
+                const value = text(part.ctx);
+                if (part.after === SysMLv2Parser.IF) result.ifCondition = value;
+                else if (part.after === SysMLv2Parser.WHILE) result.whileCondition = value;
+                else if (part.after === SysMLv2Parser.UNTIL) result.untilCondition = value;
+            } else if (part.ctx.ruleIndex === rule(SysMLv2Parser.RULE_forVariableDeclarationMember)) {
+                const range = ordered.find(other => other.after === SysMLv2Parser.IN && other.ctx.ruleIndex === rule(SysMLv2Parser.RULE_nodeParameterMember));
+                result.forIterator = [text(part.ctx), 'in', text(range?.ctx)].filter(Boolean).join(' ');
+            } else if (part.ctx.ruleIndex === rule(SysMLv2Parser.RULE_ifNodeParameterMember)) {
+                // `else if …`: the nested if action as written.
+                const nested = text(part.ctx);
+                if (nested) result.elseBody = [nested];
+            }
+        }
+        if (bodies[0]) result.body = statements(bodies[0].ctx);
+        if (bodies[1]) result.elseBody = statements(bodies[1].ctx);
+        return result;
     }
 
     /** Extract the payload type and both endpoint paths from a flow declaration. */
@@ -2088,7 +2157,7 @@ export class SymbolTable {
         if (!isDefinition(kind) && !isUsageKind(kind) && !this.isKerMLDeclaration(kind)) return undefined;
         if (transition && !(transition.source && transition.target) && this.extractTransitionTypeNames(ctx).length === 0) return undefined;
         // A send or accept action usage without a name is identified by what it sends or accepts.
-        if (kind === SysMLElementKind.AcceptActionUsage || kind === SysMLElementKind.SendActionUsage) {
+        if (kind === SysMLElementKind.AcceptActionUsage || kind === SysMLElementKind.SendActionUsage || kind === SysMLElementKind.AssignmentActionUsage) {
             return this.declarationText(ctx) ?? this.actionExpressionOf(ctx);
         }
         const declaration = this.declarationText(ctx);

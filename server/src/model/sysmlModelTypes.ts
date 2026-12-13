@@ -249,7 +249,12 @@ export interface SysMLElementDTO {
      *                   SysML 8.2.2.16 `Message`); a flow's `type` is 'flow' either way
      *   actionExpression – What a send or accept action usage (`send action`,
      *                   `accept action`) declares after its keyword, as written
-     *                   (`x via p to server`, `r : Reply`; SysML 8.2.2.17.3)
+     *                   (`x via p to server`, `r : Reply`; SysML 8.2.2.17.3); for an
+     *                   assign action, the assignment after `assign` (`x := 1`)
+     *   ifCondition, whileCondition, untilCondition, forIterator – what an if, while
+     *                   or for action declares, as written (`a < 0`, `i : Integer in 1..n`)
+     *   body, elseBody – the statements of such an action's body and else body, as
+     *                   written, one per line (`assign y := 2*x\nthen assign x := x + 1`)
      *   direction     – Feature direction: 'in' | 'out' | 'inout'
      *   isReturn      – true for a result parameter (`return`, SysML 8.2.2.19
      *                   `ReturnParameterMember`); its direction is 'out'

@@ -203,6 +203,13 @@ const SYSML_RULE_KINDS: RuleKinds = {
         [SysMLv2Parser.RULE_sendNode, SysMLElementKind.SendActionUsage],            // 308
         [SysMLv2Parser.RULE_stateAcceptActionUsage, SysMLElementKind.AcceptActionUsage], // 343
         [SysMLv2Parser.RULE_stateSendActionUsage, SysMLElementKind.SendActionUsage], // 344
+        // `assign x := 1;`, `action a if c { … } else { … }`, `action l while c { … }`,
+        // `action l loop { … } until c;`, `action l for i in s { … }` (8.2.2.17.3).
+        [SysMLv2Parser.RULE_assignmentNode, SysMLElementKind.AssignmentActionUsage], // 315
+        [SysMLv2Parser.RULE_stateAssignmentActionUsage, SysMLElementKind.AssignmentActionUsage],
+        [SysMLv2Parser.RULE_ifNode, SysMLElementKind.IfActionUsage],                // 321
+        [SysMLv2Parser.RULE_whileLoopNode, SysMLElementKind.WhileLoopActionUsage],  // 326
+        [SysMLv2Parser.RULE_forLoopNode, SysMLElementKind.ForLoopActionUsage],      // 327
         [SysMLv2Parser.RULE_stateUsage, SysMLElementKind.StateUsage],               // 348
         [SysMLv2Parser.RULE_requirementUsage, SysMLElementKind.RequirementUsage],   // 389
         [SysMLv2Parser.RULE_constraintUsage, SysMLElementKind.ConstraintUsage],     // 372

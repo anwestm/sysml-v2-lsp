@@ -369,6 +369,11 @@ export class SysMLModelProvider {
         if (symbol.actionExpression) {
             attributes['actionExpression'] = symbol.actionExpression;
         }
+        // An if, while or for action: conditions and iterator as written, body statements one per line.
+        for (const [key, value] of Object.entries(symbol.structured ?? {})) {
+            if (value === undefined) continue;
+            attributes[key] = Array.isArray(value) ? value.join('\n') : value;
+        }
 
         if (symbol.documentation) {
             attributes['documentation'] = symbol.documentation;

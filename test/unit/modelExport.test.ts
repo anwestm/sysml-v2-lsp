@@ -259,6 +259,7 @@ describe('send and accept action usages', () => {
         const accept = find(result.elements ?? [], 'r', 'accept action');
         expect(send?.attributes?.actionExpression).toBe('Reply() to server');
         expect(accept?.attributes?.actionExpression).toBe('r : Reply');
+        expect(accept?.attributes?.partType, 'the payload\'s type is not the action\'s').toBeUndefined();
     });
 
     it('reports a state\'s entry send and do accept as its state actions', () => {
@@ -272,5 +273,58 @@ describe('send and accept action usages', () => {
 }`);
         expect(find(result.elements ?? [], '', 'send action')?.attributes?.stateAction).toBe('entry');
         expect(find(result.elements ?? [], 'rr', 'accept action')?.attributes?.stateAction).toBe('do');
+    });
+});
+
+describe('assign, if and loop action usages', () => {
+    const text = `package P {
+    action a {
+        in attribute n : Integer;
+        attribute x : Integer;
+        attribute y : Integer;
+        first start;
+        then assign x := 1;
+        then action loop1 loop {
+            assign y := 2*x;
+            then assign x := x + 1;
+        } until x >= 10;
+        then action loop2 while x < 10 {
+            assign y := 2*x;
+        }
+        then action forLoop1 for i : Integer in 1..n {
+            assign y := y + i;
+        }
+        then action ifThenElse if x >= 20 {
+            assign y := 100;
+        } else {
+            assign y := 0;
+        }
+        then done;
+    }
+}`;
+
+    it('exports each with its expression, conditions, iterator and body', () => {
+        const elements = model(text).elements ?? [];
+        expect(find(elements, '', 'assign action')?.attributes?.actionExpression).toBe('x := 1');
+        const loop1 = find(elements, 'loop1', 'while loop action');
+        expect(loop1?.attributes?.untilCondition).toBe('x >= 10');
+        expect(loop1?.attributes?.body).toBe('assign y := 2*x\nthen assign x := x + 1');
+        expect(find(elements, 'loop2', 'while loop action')?.attributes?.whileCondition).toBe('x < 10');
+        const forLoop = find(elements, 'forLoop1', 'for loop action');
+        expect(forLoop?.attributes?.forIterator).toBe('i : Integer in 1..n');
+        // The iterator's type and the `in` before the range are not the loop's own type and direction.
+        expect(forLoop?.attributes?.partType).toBeUndefined();
+        expect(forLoop?.attributes?.direction).toBeUndefined();
+        const ifThenElse = find(elements, 'ifThenElse', 'if action');
+        expect(ifThenElse?.attributes?.ifCondition).toBe('x >= 20');
+        expect(ifThenElse?.attributes?.body).toBe('assign y := 100');
+        expect(ifThenElse?.attributes?.elseBody).toBe('assign y := 0');
+    });
+
+    it('names them in successions by their own names', () => {
+        const successions = relationships(text, 'succession').map(r => `${r.source}->${r.target}`);
+        expect(successions).toEqual(expect.arrayContaining([
+            'start->assign#1', 'assign#1->loop1', 'loop1->loop2', 'loop2->forLoop1', 'forLoop1->ifThenElse', 'ifThenElse->done',
+        ]));
     });
 });

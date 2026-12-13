@@ -101,6 +101,10 @@ export const SysMLElementKind = {
     DecisionNode: kindOf('decide', 'DecisionNode', 'usage'),
     AcceptActionUsage: kindOf('accept action', 'AcceptActionUsage', 'usage'),
     SendActionUsage: kindOf('send action', 'SendActionUsage', 'usage'),
+    AssignmentActionUsage: kindOf('assign action', 'AssignmentActionUsage', 'usage'),
+    IfActionUsage: kindOf('if action', 'IfActionUsage', 'usage'),
+    WhileLoopActionUsage: kindOf('while loop action', 'WhileLoopActionUsage', 'usage'),
+    ForLoopActionUsage: kindOf('for loop action', 'ForLoopActionUsage', 'usage'),
     StateDef: kindOf('state def', 'StateDefinition', 'definition'),
     StateUsage: kindOf('state', 'StateUsage', 'usage'),
     ExhibitStateUsage: kindOf('exhibit state', 'ExhibitStateUsage', 'usage'),
@@ -330,6 +334,15 @@ export interface SysMLSymbol {
      * (`x via p to server`, `r : Reply`, `when t > 10`; SysML 8.2.2.17.3).
      */
     actionExpression?: string;
+    /**
+     * What an if, while or for action usage declares, as written (SysML 8.2.2.17.3):
+     * its condition (`a < 0`), while and until conditions, for iterator (`i : Integer in 1..n`),
+     * and the members of its body and else body, one per statement (`then assign x := x + 1`).
+     */
+    structured?: {
+        ifCondition?: string; whileCondition?: string; untilCondition?: string; forIterator?: string;
+        body?: string[]; elseBody?: string[];
+    };
     /** Accepter text used to trigger a transition usage. */
     transitionTrigger?: string;
     /** A transition usage's guard expression as written, without `if` (SysML 8.2.2.18.3 `GuardExpressionMember`). */
