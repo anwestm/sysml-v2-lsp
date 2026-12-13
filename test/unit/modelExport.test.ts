@@ -63,6 +63,8 @@ describe('model export of diagram details', () => {
         part a : A; part b : A; part c : A;
         connection bus connect (a.p, b.p, c.p);
         connection cx connect [1] a.p to [0..*] b.p;
+        connection roles connect (lead ::> a, [1] follower ::> b, c);
+        connection quoted connect ('end one' ::> a, b);
     }
 }`;
 
@@ -70,6 +72,14 @@ describe('model export of diagram details', () => {
             const bus = find(model(text).elements!, 'bus')!;
             expect(bus.ends).toEqual([{ path: 'a.p' }, { path: 'b.p' }, { path: 'c.p' }]);
             expect(relationships(text, 'connection').some(r => r.name === 'bus')).toBe(false);
+        });
+
+        it('reports the names ends declare (`name ::> path`), as roles of the connection', () => {
+            expect(find(model(text).elements!, 'roles')!.ends).toEqual([
+                { path: 'a', name: 'lead' }, { path: 'b', name: 'follower', multiplicity: '[1]' }, { path: 'c' },
+            ]);
+            expect(find(model(text).elements!, 'quoted')!.ends).toEqual([{ path: 'a', name: 'end one' }, { path: 'b' }]);
+            expect(find(model(text).elements!, 'bus')!.ends!.some(end => 'name' in end)).toBe(false);
         });
 
         it('reports a binary connection whose ends declare multiplicities, with them', () => {
