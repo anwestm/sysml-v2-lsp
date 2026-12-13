@@ -2295,6 +2295,8 @@ export class SymbolTable {
             if (this.language.declaresElement(child.ruleIndex) || BODY_RULES.has(this.language.grammar, child.ruleIndex)
                 || child.ruleIndex === this.language.grammar.kermlRule(KerMLParser.RULE_valuePart) || FLOW_PART_RULES.has(this.language.grammar, child.ruleIndex)
                 || child.ruleIndex === this.language.grammar.kermlRule(KerMLParser.RULE_ownedCrossMultiplicityMember)
+                // A for loop's variable (`for i : Integer in 1..n`) is not the loop's own declaration.
+                || child.ruleIndex === this.language.grammar.sysmlRule(SysMLv2Parser.RULE_forVariableDeclarationMember)
                 || this.isPrefixOrExtensionContext(child)) continue;
             this.findOwnHeaderRules(child, ruleIndex, matches, firstOnly);
             if (firstOnly && matches.length > 0) return;

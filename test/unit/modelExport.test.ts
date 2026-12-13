@@ -327,4 +327,21 @@ describe('assign, if and loop action usages', () => {
             'start->assign#1', 'assign#1->loop1', 'loop1->loop2', 'loop2->forLoop1', 'forLoop1->ifThenElse', 'ifThenElse->done',
         ]));
     });
+
+    it('numbers unnamed ones as actions, not after a for loop\'s variable', () => {
+        const unnamed = `package P {
+    action a {
+        in attribute x : Integer;
+        first start;
+        then if x < 0 { assign x := -x; }
+        then for i : Integer in 1..3 { assign x := x + i; }
+        then done;
+    }
+}`;
+        const forLoop = (model(unnamed).elements ?? []).flatMap(function all(e): typeof e[] { return [e, ...(e.children ?? []).flatMap(all)]; })
+            .find(e => e.type === 'for loop action');
+        expect(forLoop?.name ?? '').toBe('');
+        const successions = relationships(unnamed, 'succession').map(r => `${r.source}->${r.target}`);
+        expect(successions).toEqual(expect.arrayContaining(['start->action#1', 'action#1->action#2', 'action#2->done']));
+    });
 });
