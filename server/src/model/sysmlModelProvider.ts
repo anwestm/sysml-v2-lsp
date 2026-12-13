@@ -473,7 +473,8 @@ export class SysMLModelProvider {
             ...(symbol.ends && {
                 ends: symbol.ends.map((path, i) => {
                     const multiplicity = symbol.endMultiplicities?.[i];
-                    return { path: this.cleanEndPath(path), ...(multiplicity ? { multiplicity } : {}) };
+                    const name = symbol.endNames?.[i];
+                    return { path: this.cleanEndPath(path), ...(name ? { name } : {}), ...(multiplicity ? { multiplicity } : {}) };
                 }),
             }),
             ...(symbol.ownedMetadata && { metadata: symbol.ownedMetadata }),

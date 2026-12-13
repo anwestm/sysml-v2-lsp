@@ -278,7 +278,7 @@ export interface SysMLElementDTO {
      * reference path and the multiplicity it declares, as written (`[1]`).
      * Present for an n-ary connector too, which has no `connection` relationship.
      */
-    ends?: { path: string; multiplicity?: string }[];
+    ends?: { path: string; name?: string; multiplicity?: string }[];
 
     /**
      * The metadata usages the element's own body declares (`@M { a = 1; }`;

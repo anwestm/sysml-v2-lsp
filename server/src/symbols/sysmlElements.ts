@@ -178,6 +178,12 @@ export interface SysMLSymbol {
      * when no end declares one (SysML 8.2.2.13.2 `ConnectorEnd`).
      */
     endMultiplicities?: (string | undefined)[];
+    /**
+     * The name each end of `ends` declares (`a1` in `connect (a1 ::> a, …)`),
+     * in the same order; `undefined` for an end without one. Absent when no end
+     * declares one (SysML 8.2.2.13.2 `ConnectorEnd`).
+     */
+    endNames?: (string | undefined)[];
     /** For an alias: the qualified name of the element it is an alias for (KerML 8.2.3.4.4 `AliasMember`). */
     aliasTarget?: string;
     /**

@@ -2214,14 +2214,17 @@ export class SymbolTable {
      * without ends, or one with an end member that has a syntax error or lacks
      * its reference.
      */
-    private extractConnectorEndDetails(ctx: ParserRuleContext, kind: SysMLElementKind | KerMLElementKind): Pick<SysMLSymbol, 'ends' | 'endMultiplicities'> {
+    private extractConnectorEndDetails(ctx: ParserRuleContext, kind: SysMLElementKind | KerMLElementKind): Pick<SysMLSymbol, 'ends' | 'endMultiplicities' | 'endNames'> {
         const ends = this.extractConnectorEnds(ctx, kind);
         if (!ends) return {};
         const multiplicities = ends.multiplicities.some(m => m !== undefined) ? ends.multiplicities : undefined;
-        return { ends: ends.paths, ...(multiplicities ? { endMultiplicities: multiplicities } : {}) };
+        const names = ends.names.some(n => n !== undefined) ? ends.names : undefined;
+        return { ends: ends.paths, ...(multiplicities ? { endMultiplicities: multiplicities } : {}), ...(names ? { endNames: names } : {}) };
     }
 
-    private extractConnectorEnds(ctx: ParserRuleContext, kind: SysMLElementKind | KerMLElementKind): { paths: string[]; multiplicities: (string | undefined)[] } | undefined {
+    private extractConnectorEnds(
+        ctx: ParserRuleContext, kind: SysMLElementKind | KerMLElementKind,
+    ): { paths: string[]; multiplicities: (string | undefined)[]; names: (string | undefined)[] } | undefined {
         const g = this.language.grammar;
         const endPartRule = kind === SysMLElementKind.ConnectionUsage || kind === SysMLElementKind.AllocationUsage
             ? g.sysmlRule(SysMLv2Parser.RULE_connectorPart)
@@ -2247,6 +2250,8 @@ export class SymbolTable {
         // element without ends, so no end takes the place of one written wrongly.
         const ends: string[] = [];
         const multiplicities: (string | undefined)[] = [];
+        const names: (string | undefined)[] = [];
+        const nameRule = g.kermlRule(KerMLParser.RULE_name);
         for (const member of members) {
             const references: ParserRuleContext[] = [];
             this.collectDescendantRules(member, g.kermlRule(KerMLParser.RULE_ownedReferenceSubsetting), references);
@@ -2255,8 +2260,18 @@ export class SymbolTable {
             const multiplicity: ParserRuleContext[] = [];
             this.collectDescendantRules(member, g.kermlRule(KerMLParser.RULE_ownedCrossMultiplicityMember), multiplicity);
             multiplicities.push(this.writtenText(multiplicity[0]));
+            // `ConnectorEnd`: `name ::>` before the reference declares the end's own name (its role).
+            const end = member.getChild(0);
+            let name: string | undefined;
+            if (end instanceof ParserRuleContext) {
+                for (let i = 0; i < end.getChildCount(); i++) {
+                    const child = end.getChild(i);
+                    if (child instanceof ParserRuleContext && child.ruleIndex === nameRule) name = this.unquoteName(child.getText());
+                }
+            }
+            names.push(name);
         }
-        return ends.length > 0 ? { paths: ends, multiplicities } : undefined;
+        return ends.length > 0 ? { paths: ends, multiplicities, names } : undefined;
     }
 
     /** Whether the parser's error recovery left an error node anywhere below `ctx`. */
