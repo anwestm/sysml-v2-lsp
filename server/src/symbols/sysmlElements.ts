@@ -173,6 +173,48 @@ export interface SysMLSymbol {
      */
     ends?: string[];
     /**
+     * The multiplicity each end of `ends` declares (`[1]` in `connect [1] a to b`),
+     * as written, in the same order; `undefined` for an end without one. Absent
+     * when no end declares one (SysML 8.2.2.13.2 `ConnectorEnd`).
+     */
+    endMultiplicities?: (string | undefined)[];
+    /** For an alias: the qualified name of the element it is an alias for (KerML 8.2.3.4.4 `AliasMember`). */
+    aliasTarget?: string;
+    /**
+     * The binding connectors its own body declares with `bind a = b;` or
+     * `binding n bind a = b;` (SysML 8.2.2.13.3 `BindingConnectorAsUsage`):
+     * their ends as written and their name, if any. Bindings have no symbol.
+     */
+    ownedBindings?: { name?: string; ends: [string, string] }[];
+    /**
+     * The metadata usages its own body declares (`@M { a = 1; }`, `metadata m : M;`;
+     * SysML 8.2.2.27 `MetadataUsage`), not prefix `#M` annotations: the metadata
+     * definition as written, and each feature its body redefines with the value
+     * expression as written.
+     */
+    ownedMetadata?: { name?: string; definition: string; values: { feature: string; value: string }[] }[];
+    /**
+     * For a state definition or usage: its `entry`, `do` and `exit` actions
+     * (SysML 8.2.2.18.2 `EntryActionMember`, `DoActionMember`, `ExitActionMember`),
+     * in order, each with its action as written without the keyword (`action a : A`,
+     * `send s to p`, `''` for an empty `entry;`).
+     */
+    stateActions?: { kind: 'entry' | 'do' | 'exit'; text: string }[];
+    /**
+     * For a state definition or usage: the targets of its entry transitions
+     * (`entry; then off;`, SysML 8.2.2.18.2 `EntryTransitionMember`), with a guard
+     * when written (`entry; if g then off;`).
+     */
+    entryTransitions?: { target: string; guard?: string }[];
+    /**
+     * For a state definition or usage: the transitions its body writes after a
+     * state rather than as a `transition` usage (`state s; accept T then t;`,
+     * SysML 8.2.2.18.2 `TargetTransitionUsage`). They have no symbol.
+     */
+    targetTransitions?: { source: string; target: string; trigger?: string; guard?: string; effect?: string }[];
+    /** For a perform action usage that is a state's `entry`, `do` or `exit` action: which (SysML 8.2.2.18.2). */
+    stateActionKind?: 'entry' | 'do' | 'exit';
+    /**
      * The symbol's ID: a version 5 UUID derived from the project ID and the
      * element's name, or, without one, its declaration (see `RegistryIds`). The
      * same after a reload, but not the KerML `elementId`: a rename gives a new
@@ -266,6 +308,10 @@ export interface SysMLSymbol {
     flowDetails?: { itemType?: string; payloadDeclared?: boolean; source?: string; target?: string; isMessage?: boolean };
     /** Accepter text used to trigger a transition usage. */
     transitionTrigger?: string;
+    /** A transition usage's guard expression as written, without `if` (SysML 8.2.2.18.3 `GuardExpressionMember`). */
+    transitionGuard?: string;
+    /** A transition usage's effect action as written, without `do` (SysML 8.2.2.18.3 `EffectBehaviorMember`). */
+    transitionEffect?: string;
     /** Explicit succession edges owned by an action definition or usage. */
     controlFlows?: { source: string; target: string; guard?: string }[];
     /** Owner's `symbolId`; unset for an element owned by no other (a root package). */

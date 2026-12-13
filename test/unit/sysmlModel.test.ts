@@ -847,6 +847,7 @@ package Demo {
                 source: 'a',
                 target: 'b',
                 name: 'Tick',
+                trigger: 'Tick',
                 symbolId: transition.symbolId,
             });
         });

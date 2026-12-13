@@ -1,0 +1,171 @@
+import { describe, expect, it } from 'vitest';
+import { TextDocument } from 'vscode-languageserver-textdocument';
+import { DocumentManager } from '../../server/src/documentManager.js';
+import { SysMLModelProvider } from '../../server/src/model/sysmlModelProvider.js';
+import type { RelationshipDTO, SysMLElementDTO } from '../../server/src/model/sysmlModelTypes.js';
+
+/**
+ * What `sysml/model` reports for the constructs a diagram needs that have no
+ * element of their own, or whose details the element did not carry:
+ * bindings, n-ary and multiplicity-bearing connector ends, aliases, metadata
+ * values, state actions, transitions' guards and effects, target and entry
+ * transitions, and filter expressions as written.
+ */
+function model(text: string) {
+    const uri = 'test://export.sysml';
+    const documents = new DocumentManager();
+    documents.parse(TextDocument.create(uri, 'sysml', 1, text));
+    return new SysMLModelProvider(documents).getModel(uri, 1);
+}
+
+function find(elements: SysMLElementDTO[], name: string, type?: string): SysMLElementDTO | undefined {
+    for (const element of elements) {
+        if (element.name === name && (type === undefined || element.type === type)) return element;
+        const found = find(element.children, name, type);
+        if (found) return found;
+    }
+    return undefined;
+}
+
+function relationships(text: string, type: string): RelationshipDTO[] {
+    return (model(text).relationships ?? []).filter(r => r.type === type);
+}
+
+describe('model export of diagram details', () => {
+    describe('binding connectors (SysML 8.2.2.13.3 BindingConnectorAsUsage)', () => {
+        const text = `package P {
+    part def A { port p; }
+    part sys {
+        part a : A; part b : A;
+        bind a.p = b.p;
+        binding named bind a = b;
+    }
+}`;
+
+        it('reports `bind a = b;` as a binding owned by the element declaring it', () => {
+            const sys = find(model(text).elements!, 'sys')!;
+            const bindings = relationships(text, 'binding');
+            expect(bindings).toContainEqual({ type: 'binding', language: 'sysml', source: 'a.p', target: 'b.p', ownerId: sys.symbolId });
+            expect(bindings).toContainEqual({ type: 'binding', language: 'sysml', source: 'a', target: 'b', name: 'named', ownerId: sys.symbolId });
+        });
+
+        it('lists the bindings among the owner\'s own relationships, not a nested element\'s', () => {
+            const elements = model(text).elements!;
+            expect(find(elements, 'sys')!.relationships.filter(r => r.type === 'binding')).toHaveLength(2);
+            expect(find(elements, 'a')!.relationships.filter(r => r.type === 'binding')).toHaveLength(0);
+        });
+    });
+
+    describe('connector ends (SysML 8.2.2.13.2)', () => {
+        const text = `package P {
+    part def A { port p; }
+    part sys {
+        part a : A; part b : A; part c : A;
+        connection bus connect (a.p, b.p, c.p);
+        connection cx connect [1] a.p to [0..*] b.p;
+    }
+}`;
+
+        it('reports every end of an n-ary connection, which has no connection relationship', () => {
+            const bus = find(model(text).elements!, 'bus')!;
+            expect(bus.ends).toEqual([{ path: 'a.p' }, { path: 'b.p' }, { path: 'c.p' }]);
+            expect(relationships(text, 'connection').some(r => r.name === 'bus')).toBe(false);
+        });
+
+        it('reports a binary connection whose ends declare multiplicities, with them', () => {
+            expect(find(model(text).elements!, 'cx')!.ends).toEqual([
+                { path: 'a.p', multiplicity: '[1]' }, { path: 'b.p', multiplicity: '[0..*]' },
+            ]);
+            expect(relationships(text, 'connection')).toContainEqual(expect.objectContaining({
+                name: 'cx', source: 'a.p', target: 'b.p', sourceMultiplicity: '[1]', targetMultiplicity: '[0..*]',
+            }));
+        });
+    });
+
+    it('reports an alias\'s target (KerML 8.2.3.4.4 AliasMember)', () => {
+        const alias = find(model(`package P { part def A; alias AA for P::A; }`).elements!, 'AA')!;
+        expect(alias.attributes['aliasTarget']).toBe('P::A');
+    });
+
+    it('reports the metadata usages a body declares, with their values as written (SysML 8.2.2.27)', () => {
+        const view = find(model(`package P {
+    enum def StatusKind { Draft; }
+    metadata def ProjectInfo { attribute author : ScalarValues::String; attribute status : StatusKind; }
+    metadata def Safety;
+    view v {
+        @ProjectInfo { author = "John Doe"; :>> status = StatusKind::Draft; }
+        metadata s : Safety;
+        expose P::*;
+    }
+}`).elements!, 'v')!;
+        expect(view.metadata).toEqual([
+            { definition: 'ProjectInfo', values: [{ feature: 'author', value: '"John Doe"' }, { feature: 'status', value: 'StatusKind::Draft' }] },
+            { name: 's', definition: 'Safety', values: [] },
+        ]);
+    });
+
+    describe('states (SysML 8.2.2.18)', () => {
+        const text = `package P {
+    attribute def Sig;
+    state def Machine {
+        entry; then off;
+        state off { entry action initialize; do action idle; exit action shutdown; }
+        state on; accept Sig if ready do action beep then off;
+        state idle { entry; if ready then sub1; state sub1; }
+        transition t1 first off accept Sig if ready do action blink then on;
+        transition first on accept after 5 [SI::s] then off;
+        attribute ready : ScalarValues::Boolean;
+    }
+}`;
+
+        it('reports a state\'s entry, do and exit actions in order, and marks their usages', () => {
+            const elements = model(text).elements!;
+            expect(find(elements, 'off')!.stateActions).toEqual([
+                { kind: 'entry', text: 'action initialize' },
+                { kind: 'do', text: 'action idle' },
+                { kind: 'exit', text: 'action shutdown' },
+            ]);
+            expect(find(elements, 'initialize')!.attributes['stateAction']).toBe('entry');
+            expect(find(elements, 'idle', 'perform action')!.attributes['stateAction']).toBe('do');
+            expect(find(elements, 'shutdown')!.attributes['stateAction']).toBe('exit');
+        });
+
+        it('reports a transition usage\'s trigger, guard and effect as written', () => {
+            const t1 = find(model(text).elements!, 't1')!;
+            expect(t1.attributes).toMatchObject({ trigger: 'Sig', guard: 'ready', effect: 'action blink' });
+            expect(relationships(text, 'transition')).toContainEqual(expect.objectContaining({
+                source: 'off', target: 'on', trigger: 'Sig', guard: 'ready', effect: 'action blink', symbolId: t1.symbolId,
+            }));
+        });
+
+        it('keeps the spaces of a trigger as written', () => {
+            expect(relationships(text, 'transition')).toContainEqual(expect.objectContaining({
+                source: 'on', target: 'off', trigger: 'after 5 [SI::s]', name: 'after 5 [SI::s]',
+            }));
+        });
+
+        it('reports a transition written after a state, owned by the state\'s owner (TargetTransitionUsage)', () => {
+            const machine = find(model(text).elements!, 'Machine')!;
+            expect(relationships(text, 'transition')).toContainEqual({
+                type: 'transition', language: 'sysml', source: 'on', target: 'off',
+                name: 'Sig', trigger: 'Sig', guard: 'ready', effect: 'action beep', ownerId: machine.symbolId,
+            });
+        });
+
+        it('reports entry transitions, with their guard (EntryTransitionMember)', () => {
+            const elements = model(text).elements!;
+            const entries = relationships(text, 'entryTransition');
+            expect(entries).toContainEqual({
+                type: 'entryTransition', language: 'sysml', source: 'Machine', sourceId: find(elements, 'Machine')!.symbolId, target: 'off',
+            });
+            expect(entries).toContainEqual({
+                type: 'entryTransition', language: 'sysml', source: 'idle', sourceId: find(elements, 'idle', 'state')!.symbolId, target: 'sub1', guard: 'ready',
+            });
+        });
+    });
+
+    it('reports view filters as written, spaces kept', () => {
+        const view = find(model(`package Q { metadata def Safety; view v { expose Q::**; filter @Safety or not (@Safety and true); } }`).elements!, 'v')!;
+        expect(view.attributes['viewFilters']).toBe('@Safety or not (@Safety and true)');
+    });
+});

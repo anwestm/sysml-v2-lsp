@@ -263,8 +263,34 @@ export interface SysMLElementDTO {
      *   isInitial     – true for an initial feature value (`:=`, `default :=`)
      *   visibility    – 'public' | 'private' | 'protected'
      *   isAnonymous   – true for an element without a name (its `name` is empty)
+     *   aliasTarget   – For an alias: the element it is an alias for, as written
+     *   stateAction   – For a state's `entry`/`do`/`exit` perform action usage: 'entry' | 'do' | 'exit'
+     *   trigger       – For a transition usage: its trigger's payload, as written
+     *   guard         – For a transition usage: its guard expression, as written, without `if`
+     *   effect        – For a transition usage: its effect action, as written, without `do`
      */
     attributes: Record<string, string | number | boolean>;
+
+    /**
+     * For a connection, interface or allocation usage, and a KerML connector,
+     * binding connector or succession: its ends in declaration order, each the
+     * reference path and the multiplicity it declares, as written (`[1]`).
+     * Present for an n-ary connector too, which has no `connection` relationship.
+     */
+    ends?: { path: string; multiplicity?: string }[];
+
+    /**
+     * The metadata usages the element's own body declares (`@M { a = 1; }`;
+     * SysML 8.2.2.27): the definition and the value expressions its body gives,
+     * as written. Prefix `#M` annotations are in `attributes.metadataAnnotations`.
+     */
+    metadata?: { name?: string; definition: string; values: { feature: string; value: string }[] }[];
+
+    /**
+     * For a state definition or usage: its `entry`, `do` and `exit` actions in
+     * order, each as written without its keyword; `''` for an empty `entry;`.
+     */
+    stateActions?: { kind: 'entry' | 'do' | 'exit'; text: string }[];
 
     /** Relationships originating from this element. */
     relationships: RelationshipDTO[];
@@ -288,9 +314,32 @@ export interface RelationshipDTO {
      *   'conjugation', 'disjoining', 'differencing', 'intersecting', 'unioning',
      *   'connection', 'binding', 'succession', 'allocation',
      *   'dependency', 'satisfy', 'verify',
-     *   'features', 'flow', 'transition'
+     *   'features', 'flow', 'transition', 'entryTransition'
+     *
+     * A `binding` written `bind a = b;` and a `transition` written after a state
+     * (`state s; accept T then t;`) have no element of their own: `ownerId` names
+     * the element whose body declares them. An `entryTransition` (`entry; then s;`)
+     * goes from the state owning it (`sourceId`) to its initial state.
      */
     type: string;
+
+    /** `symbolId` of the element whose body declares the relationship, when it has no element of its own. */
+    ownerId?: string;
+
+    /** For a transition: its trigger's payload, as written. */
+    trigger?: string;
+
+    /** For a transition or entry transition: its guard expression, as written, without `if`. */
+    guard?: string;
+
+    /** For a transition: its effect action, as written, without `do`. */
+    effect?: string;
+
+    /** For a connection or allocation: the multiplicity its source end declares, as written (`[1]`). */
+    sourceMultiplicity?: string;
+
+    /** For a connection or allocation: the multiplicity its target end declares, as written. */
+    targetMultiplicity?: string;
 
     /**
      * The language whose abstract syntax defines the relationship (KerML 8.3,
