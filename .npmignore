@@ -13,8 +13,10 @@
 # Exclude sourcemaps from dist
 dist/**/*.map
 
-# Include the CJS entry point
+# Include the CJS entry point and its type declarations
 !index.cjs
+!index.d.ts
+!dist/types/**
 
 # Include package metadata (auto-included by npm but explicit for clarity)
 !package.json

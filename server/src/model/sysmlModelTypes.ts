@@ -4,8 +4,10 @@
  * These types define the protocol between the LSP server and clients
  * (e.g., the VS Code extension) for exposing the full semantic model.
  * All shapes use LSP-style positions (0-based line/character).
+ *
+ * This file has no imports: it is published as the package's type declarations
+ * (`index.d.ts` re-exports it), so clients can use the same types as the server.
  */
-import type { TextDocumentIdentifier } from 'vscode-languageserver/node';
 
 // ---------------------------------------------------------------------------
 // Status Notification
@@ -55,7 +57,8 @@ export type SysMLModelScope =
  */
 export interface SysMLModelParams {
     /** The document to retrieve the model for. */
-    textDocument: TextDocumentIdentifier;
+    /** The document (an LSP `TextDocumentIdentifier`). */
+    textDocument: { uri: string };
 
     /**
      * Which sections of the model to include in the response.

@@ -4,6 +4,7 @@
 
 ### Added
 
+- The package has type declarations: `index.d.ts` types `serverPath`, `workerPath`, `mcpServerPath` and `browserServerPath`, and re-exports the DTO types of `sysml/model` and `sysml/status` (`server/src/model/sysmlModelTypes.ts`, built to `dist/types/` by `npm run build:types`, which `package:server` runs). Clients can use the server's own types instead of a copy. `SysMLModelParams.textDocument` is written as `{ uri: string }`, so the file needs no imports.
 - Assign, if, while/until and for action usages (`assign x := 1;`, `action a if c { … } else { … }`, `action l while c { … }`, `action l loop { … } until c;`, `action l for i in s { … }`; SysML 8.2.2.17.3) are elements of kinds `assign action`, `if action`, `while loop action` and `for loop action`. An assign action's `actionExpression` is its assignment; the others give `ifCondition`, `whileCondition`, `untilCondition`, `forIterator`, and their `body` and `elseBody` statements one per line. Successions name them by their own names (`then action loop1 loop { … }` is `loop1`, not a node of its body).
 - An unnamed for loop is no longer named after its variable (`for i : Integer in 1..n` is `action#N` in successions, like other unnamed actions).
 - A send, accept, assign, if or loop action reports no type or direction of its own: the type of an accept action's payload or of a for loop's iterator, and the `in` before its range, were reported as the action's.
