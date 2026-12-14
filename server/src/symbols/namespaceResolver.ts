@@ -32,6 +32,11 @@ export interface SymbolIndexes {
     registry: ElementRegistry;
 }
 
+/** Whether a feature is declared `end` (KerML 8.2.4.3.1 `EndFeaturePrefix`, SysML 8.2.2.6.2). */
+function isEndFeature(symbol: SysMLSymbol): boolean {
+    return symbol.prefixKeywords?.includes('end') ?? false;
+}
+
 /** One entry in a namespace's resolved member table (see `NamespaceResolver.getResolvedMembers`). */
 export interface ResolvedMember {
     symbol: SysMLSymbol;
@@ -431,6 +436,20 @@ export class NamespaceResolver {
             }
         }
         return { ambiguous: false };
+    }
+
+    /**
+     * For a conjugated port typing (`: ~P`, SysML 8.3.12.3): the port
+     * definition `P`, whose features the conjugated port definition has with
+     * their directions reversed (KerML 8.3.3.1.4 `Conjugation`), resolved as a
+     * typing's general. `resolveTarget` gives none: the server has no element
+     * for the conjugated port definition itself.
+     */
+    private conjugatedOriginOf(relationship: RegistryRelationship, indexes: SymbolIndexes): SysMLSymbol | undefined {
+        const owner = indexes.registry.getElement(relationship.ownerId);
+        const declaring = owner && indexes.registry.symbolsOf(owner)
+            .find(s => relationship.declarations.some(d => isSameDocumentUri(d.uri, s.uri)));
+        return declaring && owner ? this.targetOf({ ...relationship, conjugated: false }, owner, declaring, indexes).symbol : undefined;
     }
 
     /** The symbol standing for the element `relationship` targets (`resolveTarget`); none when it has none. */
@@ -1082,7 +1101,8 @@ export class NamespaceResolver {
      */
     private addInheritedMembers(type: SysMLSymbol, scope: RegistryElement, indexes: SymbolIndexes, addMember: (name: string, entry: ResolvedMember) => void): void {
         const inheritable: [string, ResolvedMember][] = [];
-        for (const general of this.generalsOf(type, indexes)) {
+        const generals = this.generalsOf(type, indexes);
+        for (const general of generals) {
             const generalScope = this.scopeOf(general, indexes);
             if (!generalScope) continue;
             for (const [name, entries] of this.tableOf(generalScope, indexes, true)) {
@@ -1101,6 +1121,13 @@ export class NamespaceResolver {
                     .map(relationship => this.targetSymbolOf(relationship, indexes)),
             ])
             .filter((feature): feature is SysMLSymbol => feature !== undefined));
+        // KerML `checkFeatureEndRedefinition` (8.3.3.3): an owned end feature redefines the end
+        // feature at its position of each general (`connection c : C { end a ::> x; }` redefines C's first end).
+        const ownedEnds = ownedSymbols.filter(isEndFeature);
+        for (const general of ownedEnds.length > 0 ? generals : []) {
+            const generalEnds = this.ownedMembersOf(general, indexes).filter(isEndFeature);
+            ownedEnds.forEach((_, position) => { if (generalEnds[position]) redefinedByOwned.add(generalEnds[position]); });
+        }
         const inheritedFeatures = new Set(inheritable.map(([, entry]) => entry.symbol));
         const redefinedByInherited = new Set([...inheritedFeatures]
             .flatMap(feature => [...this.allRedefinedFeaturesOf(feature, indexes)].filter(redefined => redefined !== feature)));
@@ -1147,7 +1174,7 @@ export class NamespaceResolver {
             .filter(relationship => relationship?.specific === undefined);
         for (const relationship of [...owned, ...declaredOnTheirOwn]) {
             if (!relationship || relationship.kind === 'import') continue;
-            generals.push(this.targetSymbolOf(relationship, indexes));
+            generals.push(relationship.conjugated ? this.conjugatedOriginOf(relationship, indexes) : this.targetSymbolOf(relationship, indexes));
         }
         if (type.namingReference !== undefined && !type.namedByRedefinition) generals.push(this.resolveNamingFeature(type, indexes));
         return [...new Set(generals.filter((general): general is SysMLSymbol => general !== undefined))];

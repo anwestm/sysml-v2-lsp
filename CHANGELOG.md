@@ -17,6 +17,9 @@
 ### Fixed
 
 - satisfy and verify relationships come from the syntax tree (SysML 8.2.2.21.3 `SatisfyRequirementUsage`, 8.2.2.24 `RequirementVerificationMember`), also at a document's top level. They were read from the text: a `satisfy` in a comment counted, `satisfy requirement r : R` satisfied a requirement named `r`, and only the first `satisfy` and `verify` of an element counted.
+- A feature typed by a conjugated port definition (`port p : ~P;`) inherits `P`'s features (KerML 8.3.3.1.4 `Conjugation`, SysML 8.3.12.3), so a feature chain through it (`t.p.fuel`) resolves.
+- An owned end feature redefines the end feature at its position of each general (KerML `checkFeatureEndRedefinition`): `connection c : C { end a ::> x; }` no longer also inherits `C`'s first end.
+- A name with a dot in it keeps its quotes in an end as written (`then 'state1.1';` gave `state1.1`, which reads as a feature chain).
 - `verify r by T;` outside a requirement body, which is not SysML and the parser reports, no longer counts as verifying `r`. The unverified-requirement warning suggests `verify r;` in a verification case's objective instead.
 
 ## [0.50.0]

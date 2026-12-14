@@ -8,7 +8,7 @@ import { RuleSet, TokenSet } from '../language/grammarBinding.js';
 import { type LanguageDefinition } from '../language/languages.js';
 import { ParseResult } from '../parser/parseDocument.js';
 import { contextToRange, tokenToRange } from '../parser/positionUtils.js';
-import { escapedName, joinQualifiedName, joinReference, scanQualifiedNames, splitQualifiedName, unquoteName as decodeName } from '../utils/identUtils.js';
+import { escapedName, joinQualifiedName, joinReference, quoteName, scanQualifiedNames, splitQualifiedName, unquoteName as decodeName } from '../utils/identUtils.js';
 import { ElementRegistry, type RegistryElement } from './elementRegistry.js';
 import { buildSymbolIndexes, NamespaceResolver, type SymbolIndexes } from './namespaceResolver.js';
 import { FilterExpr, ImportTarget, OwnedSpecialization, ReferenceChain, KerMLElementKind, SysMLSymbol, displayName, isAnonymous, isDefinition, isFlow, isUsage as isUsageKind, memberNamesOf, SysMLElementKind, isKerMLClassifier, isKerMLFeature, isType, kindLanguage } from './sysmlElements.js';
@@ -2134,10 +2134,16 @@ export class SymbolTable {
         return undefined;
     }
 
-    /** Remove SysML quoting while retaining qualified and dotted references. */
+    /**
+     * Remove SysML quoting while retaining qualified and dotted references; a
+     * name with a dot in it keeps its quotes (`'state1.1'`), or it would read
+     * as a feature chain.
+     */
     private cleanTransitionText(text: string): string | undefined {
-        const cleaned = text.replace(/'(?:\\.|[^'\\])*'/g,
-            name => joinQualifiedName([decodeName(name)])).trim();
+        const cleaned = text.replace(/'(?:\\.|[^'\\])*'/g, name => {
+            const decoded = decodeName(name);
+            return decoded.includes('.') ? quoteName(decoded) : joinQualifiedName([decoded]);
+        }).trim();
         return cleaned || undefined;
     }
 

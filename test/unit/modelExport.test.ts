@@ -606,9 +606,17 @@ describe('inherited members (KerML 8.3.3.1.10)', () => {
 
 describe('conjugated port typing (SysML 8.3.12.3)', () => {
     const exported = model(`package P {
-    port def FuelingPort;
+    port def FuelingPort { out item fuel; }
     part tank { port fuelIn : ~FuelingPort; }
+    part sys { part t :> tank; bind t.fuelIn.fuel = t.fuelIn.fuel; }
 }`);
+
+    it('inherits the features of the port definition it conjugates', () => {
+        const fuel = find(exported.elements!, 'fuel')!.symbolId;
+        expect(find(exported.elements!, 'fuelIn')!.inheritedMembers).toEqual([{ id: fuel, visibility: 'public' }]);
+        const binding = (exported.relationships ?? []).find(r => r.type === 'binding')!;
+        expect(binding.sourceChain?.[2]).toBe(fuel);
+    });
 
     it('gives the port definition it conjugates as its target', () => {
         const typing = find(exported.elements!, 'fuelIn')!.relationships.find(r => r.type === 'typing')!;
@@ -630,5 +638,34 @@ describe('expose and alias targets (SysML 7.26.3, 7.5.3)', () => {
 
     it('gives an alias the element it names', () => {
         expect(find(exported.elements!, 'A')!.aliasTargetId).toBe(id('a'));
+    });
+});
+
+describe('an end naming an element whose name has a dot in it', () => {
+    const exported = model(`package P {
+    state s {
+        entry; then 'state1.1';
+        state 'state1.1';
+    }
+}`);
+
+    it('keeps its quotes, and resolves to that element', () => {
+        const entry = (exported.relationships ?? []).find(r => r.type === 'entryTransition')!;
+        expect(entry.target).toBe("'state1.1'");
+        expect(entry.targetChain).toEqual([find(exported.elements!, 'state1.1')!.symbolId]);
+    });
+});
+
+describe('connection ends redefine their definition\'s ends by position (KerML checkFeatureEndRedefinition)', () => {
+    const exported = model(`package P {
+    part def Part1; part def Part2;
+    connection def C { end end1 : Part1; end end2 : Part2; attribute w; }
+    part part1 : Part1; part part2 : Part2;
+    connection c : C { end end1 ::> part1; end end2 ::> part2; }
+}`);
+
+    it('inherits only the definition\'s other features', () => {
+        const w = find(exported.elements!, 'w')!.symbolId;
+        expect(find(exported.elements!, 'c')!.inheritedMembers).toEqual([{ id: w, visibility: 'public' }]);
     });
 });
