@@ -2,7 +2,7 @@
   "name": "sysml-v2-lsp",
   "displayName": "SysML v2 Language Server",
   "description": "Language Server Protocol implementation for SysML v2, powered by ANTLR4",
-  "version": "0.50.0-anwestm.6",
+  "version": "0.50.0-anwestm.7",
   "publisher": "JamieD",
   "license": "MIT",
   "repository": {
@@ -31,6 +31,7 @@
   },
   "exports": {
     ".": {
+      "types": "./index.d.ts",
       "require": "./index.cjs",
       "default": "./index.cjs"
     }
@@ -39,6 +40,7 @@
     "access": "public"
   },
   "main": "./dist/client/extension.js",
+  "types": "./index.d.ts",
   "contributes": {
     "commands": [
       {
@@ -175,7 +177,8 @@
     "test:unit": "vitest run",
     "test:e2e": "npm run build && vitest run --config vitest.e2e.config.ts",
     "package": "npx --yes @vscode/vsce@3.9.2 package",
-    "package:server": "npm run build:production && npm pack",
+    "build:types": "tsc server/src/model/sysmlModelTypes.ts --ignoreConfig --declaration --emitDeclarationOnly --outDir dist/types",
+    "package:server": "npm run build:production && npm run build:types && npm pack",
     "clean": "rm -rf clients/vscode/out server/out dist *.vsix *.tgz",
     "update-grammar": "make update-grammar",
     "bench": "tsx benchmarks/src/runner.ts",
