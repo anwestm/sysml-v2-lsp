@@ -603,3 +603,32 @@ describe('inherited members (KerML 8.3.3.1.10)', () => {
         expect(element('A').inheritedMembers).toBeUndefined();
     });
 });
+
+describe('conjugated port typing (SysML 8.3.12.3)', () => {
+    const exported = model(`package P {
+    port def FuelingPort;
+    part tank { port fuelIn : ~FuelingPort; }
+}`);
+
+    it('gives the port definition it conjugates as its target', () => {
+        const typing = find(exported.elements!, 'fuelIn')!.relationships.find(r => r.type === 'typing')!;
+        expect(typing).toMatchObject({ target: '~FuelingPort', targetId: find(exported.elements!, 'FuelingPort')!.symbolId });
+    });
+});
+
+describe('expose and alias targets (SysML 7.26.3, 7.5.3)', () => {
+    const exported = model(`package P {
+    package Q { part a; part b; }
+    alias A for Q::a;
+    view v { expose Q::*; expose Q::a; expose Q::**; expose Missing; }
+}`);
+    const id = (name: string) => find(exported.elements!, name)!.symbolId;
+
+    it('gives each expose target the element it names, without its wildcard', () => {
+        expect(find(exported.elements!, 'v')!.exposeTargetIds).toEqual([id('Q'), id('a'), id('Q'), null]);
+    });
+
+    it('gives an alias the element it names', () => {
+        expect(find(exported.elements!, 'A')!.aliasTargetId).toBe(id('a'));
+    });
+});

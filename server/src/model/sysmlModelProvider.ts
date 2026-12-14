@@ -178,6 +178,14 @@ interface ModelContext {
     chainOf(namespace: SysMLSymbol | undefined, path: string | undefined): (string | null)[] | undefined;
     /** The element owning `symbol`: the namespace the ends it declares are written in. */
     ownerOf(symbol: SysMLSymbol): SysMLSymbol | undefined;
+    /**
+     * For a conjugated port typing (`~P`, SysML 8.3.12.3), which targets the
+     * conjugated port definition the server has no element for: the `symbolId`
+     * of the port definition `P` it conjugates, resolved as a typing's general.
+     */
+    conjugatedIdOf(symbol: SysMLSymbol, specialization: OwnedSpecialization): string | undefined;
+    /** The `symbolId` of what a (qualified) name written in `namespace` refers to, if anything (`NamespaceResolver.resolveReferenceIn`). */
+    referenceIdOf(namespace: SysMLSymbol | undefined, name: string): string | undefined;
     /** The memberships a type inherits (`NamespaceResolver.inheritedMembersOf`). */
     inheritedMembersOf(type: SysMLSymbol): SysMLElementDTO['inheritedMembers'];
     /** The `symbolId` of the element an import of `namespace` imports, resolved from `namespace` outward (SysML 7.5.3). */
@@ -535,6 +543,11 @@ export class SysMLModelProvider {
             relationships,
             ...this.valueChain(symbol, context),
             ...optional('inheritedMembers', context.inheritedMembersOf(symbol)),
+            ...(symbol.exposeTargets?.length ? {
+                exposeTargetIds: symbol.exposeTargets.map(target =>
+                    context.importTargetIdOf(symbol, target.replace(/::\*(?:::\*\*)?$|::\*\*$/, '')) ?? null),
+            } : {}),
+            ...optional('aliasTargetId', symbol.aliasTarget === undefined ? undefined : context.referenceIdOf(context.ownerOf(symbol), symbol.aliasTarget)),
             ...(symbol.ends && {
                 ends: symbol.ends.map((path, i) => {
                     const multiplicity = symbol.endMultiplicities?.[i];
@@ -646,7 +659,7 @@ export class SysMLModelProvider {
     private specializationRelationships(symbol: SysMLSymbol, context: ModelContext): RelationshipDTO[] {
         return (symbol.ownedSpecializations ?? []).map(specialization => {
             const { kind, target, notation, specific } = specialization;
-            const targetId = context.targetIdOf(specialization);
+            const targetId = context.targetIdOf(specialization) ?? context.conjugatedIdOf(symbol, specialization);
             // A relationship declared on its own relates its specific, not itself (KerML 8.3.3.1.8).
             const sourceId = specific ? context.specificIdOf(specialization) : symbol.symbolId;
             return {
@@ -689,6 +702,13 @@ export class SysMLModelProvider {
                 return chain.some(id => id !== null) ? chain : undefined;
             },
             ownerOf: symbol => ownerOf(symbol, indexes),
+            conjugatedIdOf: (symbol, specialization) => {
+                const [first] = specialization.chain ?? [];
+                if (!specialization.conjugated || specialization.kind !== 'typing' || !first || first.global) return undefined;
+                const segments = resolver.resolveSegmentsIn(ownerOf(symbol, indexes), first.names, indexes, symbol, 'general');
+                return segments[segments.length - 1]?.symbol?.symbolId;
+            },
+            referenceIdOf: (namespace, name) => resolver.resolveReferenceIn(namespace, name, indexes).symbol?.symbolId,
             inheritedMembersOf: type => {
                 const members = resolver.inheritedMembersOf(type, indexes)
                     .map(({ symbol, visibility }) => ({ id: symbol.symbolId, visibility: visibility === 'protected' ? 'protected' as const : 'public' as const }));

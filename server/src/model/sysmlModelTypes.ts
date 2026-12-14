@@ -297,6 +297,17 @@ export interface SysMLElementDTO {
      * Present for an n-ary connector too, which has no `connection` relationship.
      */
     /**
+     * For a view or view definition: the `symbolId` of the element each of its
+     * expose targets (`attributes.exposeTargets`, in order) names, without its
+     * `::*` or `::**`, resolved as an import's target from the view outward
+     * (SysML 7.26.3: an expose is an import); `null` where one does not resolve.
+     */
+    exposeTargetIds?: (string | null)[];
+
+    /** For an alias (`alias A for T;`): the `symbolId` of the element it names, resolved from its namespace (SysML 7.5.3). */
+    aliasTargetId?: string;
+
+    /**
      * For a type (a definition or usage, a KerML classifier or feature): the
      * memberships it inherits (KerML 8.3.3.1.10 `inheritedMemberships`), by
      * `symbolId` with their visibility, without the features redefined by one
@@ -435,8 +446,9 @@ export interface RelationshipDTO {
     /**
      * For a specialization: the `symbolId` of the element its target resolves
      * to (its general); absent when unresolved or ambiguous, and when it is a
-     * standard library element, which has no `symbolId`. `target` stays the
-     * text as written.
+     * standard library element, which has no `symbolId`. For a conjugated
+     * port typing (`: ~P`), the port definition `P` it conjugates. `target`
+     * stays the text as written.
      */
     targetId?: string;
 
