@@ -219,6 +219,13 @@ export interface SysMLElementDTO {
     displayName: string;
 
     /**
+     * The element's qualified name as KerML `qualifiedName` represents it
+     * (8.3.2.1.2): each segment as `escapedName()` writes it, joined by `::`.
+     * Absent for an element that has none: one without a name, or owned by one.
+     */
+    qualifiedName?: string;
+
+    /**
      * The element's symbol ID: a version 5 UUID derived from the project ID and
      * its name, or, without one, its declaration. The same after a reload, but
      * not the KerML `elementId`: a rename gives a new one.
@@ -289,6 +296,14 @@ export interface SysMLElementDTO {
      * reference path and the multiplicity it declares, as written (`[1]`).
      * Present for an n-ary connector too, which has no `connection` relationship.
      */
+    /**
+     * For a type (a definition or usage, a KerML classifier or feature): the
+     * memberships it inherits (KerML 8.3.3.1.10 `inheritedMemberships`), by
+     * `symbolId` with their visibility, without the features redefined by one
+     * it owns or by another inherited one, in the order of its generals.
+     */
+    inheritedMembers?: { id: string; visibility: 'public' | 'protected' }[];
+
     /**
      * For a feature whose value is a feature path alone (`in x = trigger.scene;`,
      * `attributes.value`): the features it resolves to, one `symbolId` per

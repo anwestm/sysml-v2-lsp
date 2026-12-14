@@ -36,7 +36,7 @@ import type {
     SysMLModelScope,
 } from './sysmlModelTypes.js';
 
-import { escapedQualifiedName, isIdentPart as isWordChar, scanFeaturePaths } from '../utils/identUtils.js';
+import { escapedQualifiedName, isIdentPart as isWordChar, scanFeaturePaths, splitQualifiedName } from '../utils/identUtils.js';
 
 /**
  * Maps SysML v2 control-node element kinds to their activity-diagram node type.
@@ -178,6 +178,10 @@ interface ModelContext {
     chainOf(namespace: SysMLSymbol | undefined, path: string | undefined): (string | null)[] | undefined;
     /** The element owning `symbol`: the namespace the ends it declares are written in. */
     ownerOf(symbol: SysMLSymbol): SysMLSymbol | undefined;
+    /** The memberships a type inherits (`NamespaceResolver.inheritedMembersOf`). */
+    inheritedMembersOf(type: SysMLSymbol): SysMLElementDTO['inheritedMembers'];
+    /** The `symbolId` of the element an import of `namespace` imports, resolved from `namespace` outward (SysML 7.5.3). */
+    importTargetIdOf(namespace: SysMLSymbol, target: string): string | undefined;
     /** The `symbolId` of the element declared at `range` of document `uri`: an unnamed node of a body (`decide#1`). */
     declaredAt(uri: string, range: Range): string | undefined;
 }
@@ -189,6 +193,11 @@ function nodeChains(
     const source = succession.sourceNode && context.declaredAt(uri, succession.sourceNode);
     const target = succession.targetNode && context.declaredAt(uri, succession.targetNode);
     return { ...(source ? { sourceChain: [source] } : {}), ...(target ? { targetChain: [target] } : {}) };
+}
+
+/** `{ [key]: value }`, or nothing when there is no value. */
+function optional<K extends string, V>(key: K, value: V | undefined): { [P in K]?: V } {
+    return (value === undefined ? {} : { [key]: value }) as { [P in K]?: V };
 }
 
 /** The last element of a chain, the one an end names, when it resolves. */
@@ -515,6 +524,9 @@ export class SysMLModelProvider {
             ...(symbol.shortName !== undefined && { shortName: symbol.shortName }),
             ...declaredNamesOf(symbol),
             displayName: displayName(symbol),
+            ...(symbol.qualifiedName !== undefined && {
+                qualifiedName: escapedQualifiedName(symbol.qualifiedName, this.documentManager.getLanguage(symbol.uri).reservedKeywords),
+            }),
             symbolId: symbol.symbolId,
             range: this.rangeToDTO(symbol.range),
             ...(context.declarationsOf(symbol) && { declarations: context.declarationsOf(symbol)!.map(({ uri, range }) => ({ uri, range: this.rangeToDTO(range) })) }),
@@ -522,6 +534,7 @@ export class SysMLModelProvider {
             attributes,
             relationships,
             ...this.valueChain(symbol, context),
+            ...optional('inheritedMembers', context.inheritedMembersOf(symbol)),
             ...(symbol.ends && {
                 ends: symbol.ends.map((path, i) => {
                     const multiplicity = symbol.endMultiplicities?.[i];
@@ -676,6 +689,15 @@ export class SysMLModelProvider {
                 return chain.some(id => id !== null) ? chain : undefined;
             },
             ownerOf: symbol => ownerOf(symbol, indexes),
+            inheritedMembersOf: type => {
+                const members = resolver.inheritedMembersOf(type, indexes)
+                    .map(({ symbol, visibility }) => ({ id: symbol.symbolId, visibility: visibility === 'protected' ? 'protected' as const : 'public' as const }));
+                return members.length > 0 ? members : undefined;
+            },
+            importTargetIdOf: (namespace, target) => {
+                const segments = resolver.resolveSegmentsIn(namespace, splitQualifiedName(target), indexes, undefined, 'import');
+                return segments[segments.length - 1]?.symbol?.symbolId;
+            },
             declaredAt: (uri, range) => symbolTable.getSymbolsForUri(uri).find(symbol =>
                 symbol.range.start.line === range.start.line && symbol.range.start.character === range.start.character)?.symbolId,
         };
@@ -704,13 +726,14 @@ export class SysMLModelProvider {
     }
 
     /** A namespace's `import`s, from the namespace to what it imports (KerML 8.2.3.4.5). */
-    private importRelationships(symbol: SysMLSymbol): RelationshipDTO[] {
+    private importRelationships(symbol: SysMLSymbol, context: ModelContext): RelationshipDTO[] {
         return (symbol.importTargets ?? []).map(target => ({
             type: 'import',
             language: symbol.language,
             source: symbol.name,
             sourceId: symbol.symbolId,
             target: target.target,
+            ...optional('targetId', context.importTargetIdOf(symbol, target.target)),
             importKind: target.kind,
             visibility: target.visibility,
         }));
@@ -817,7 +840,7 @@ export class SysMLModelProvider {
         const relationships: RelationshipDTO[] = [];
 
         for (const symbol of symbols) {
-            relationships.push(...this.importRelationships(symbol));
+            relationships.push(...this.importRelationships(symbol, context));
             relationships.push(...this.dependencyRelationships(symbol, context));
             // A package's body satisfies too (`satisfy r by p;`).
             if (symbol.kind === KerMLElementKind.Package) relationships.push(...this.satisfactionRelationships(symbol, context));

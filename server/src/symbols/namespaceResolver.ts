@@ -1053,6 +1053,22 @@ export class NamespaceResolver {
     }
 
     /**
+     * The memberships `type` inherits (KerML 8.3.3.1.10
+     * `Type::inheritedMemberships`, `addInheritedMembers`), each element once,
+     * in the order of the generals it comes from.
+     */
+    inheritedMembersOf(type: SysMLSymbol, indexes: SymbolIndexes): ResolvedMember[] {
+        const scope = this.scopeOf(type, indexes);
+        if (!scope || !isType(type.kind)) return [];
+        const members = new Map<SysMLSymbol, ResolvedMember>();
+        this.addInheritedMembers(type, scope, indexes, (_name, entry) => {
+            const known = members.get(entry.symbol);
+            if (!known || VISIBILITY_RANK[entry.visibility] > VISIBILITY_RANK[known.visibility]) members.set(entry.symbol, entry);
+        });
+        return [...members.values()];
+    }
+
+    /**
      * Fold the memberships `type` inherits into `addMember` (KerML 7.3.2.1,
      * 8.3.3.1.10 `Type::inheritedMemberships`): the public and protected
      * memberships of the types it specializes, without the features redefined

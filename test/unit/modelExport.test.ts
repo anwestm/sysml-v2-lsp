@@ -554,3 +554,52 @@ describe('perform, exhibit and include targets (SysML 8.2.2.17, 8.2.2.18, 8.2.2.
         expect(performed('u')).toEqual([id('uc')]);
     });
 });
+
+describe('qualified names and import targets (KerML 8.3.2.1.2, SysML 7.5.3)', () => {
+    const exported = model(`package P {
+    package Q { part def R; part 'two words'; }
+    private import Q::*;
+    public import Q::R;
+    part a { part b; }
+    part : P::Q::R;
+}`);
+    const id = (name: string) => find(exported.elements!, name)!.symbolId;
+    const imports = (exported.relationships ?? []).filter(r => r.type === 'import');
+
+    it('gives each named element its qualified name, escaped, and none to one without a name', () => {
+        expect(find(exported.elements!, 'b')!.qualifiedName).toBe('P::a::b');
+        expect(find(exported.elements!, 'two words')!.qualifiedName).toBe("P::Q::'two words'");
+        expect(find(exported.elements!, 'P')!.children.find(child => !child.name)!.qualifiedName).toBeUndefined();
+    });
+
+    it('gives each import the element it imports', () => {
+        expect(imports.map(r => [r.target, r.targetId])).toEqual([['Q', id('Q')], ['Q::R', id('R')]]);
+    });
+});
+
+describe('inherited members (KerML 8.3.3.1.10)', () => {
+    const exported = model(`package P {
+    part def A { attribute x; attribute y; protected attribute z; private attribute w; }
+    part def B :> A { attribute :>> y; }
+    part b : B { attribute x2 :>> x; }
+}`);
+    const element = (name: string) => find(exported.elements!, name)!;
+    const inherited = (name: string) => (element(name).inheritedMembers ?? [])
+        .map(member => `${[...flatten(exported.elements!)].find(e => e.symbolId === member.id)!.displayName}${member.visibility === 'protected' ? ' (protected)' : ''}`);
+    function* flatten(elements: SysMLElementDTO[]): Generator<SysMLElementDTO> {
+        for (const e of elements) { yield e; yield* flatten(e.children); }
+    }
+
+    it('gives a definition the public and protected members of its generals, without those it redefines', () => {
+        expect(inherited('B')).toEqual(['x', 'z (protected)']);
+    });
+
+    it('gives a usage those of its definition, inherited ones included, without those it redefines', () => {
+        expect(inherited('b').sort()).toEqual(['y', 'z (protected)']);
+        expect(element('b').inheritedMembers!.find(m => m.id === element('B').children[0].symbolId)).toBeDefined();
+    });
+
+    it('gives none to a type without generals', () => {
+        expect(element('A').inheritedMembers).toBeUndefined();
+    });
+});
