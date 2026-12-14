@@ -847,9 +847,9 @@ export class SemanticValidator {
             if (!isVerified) {
                 const message = isSatisfied
                     ? `Requirement '${displayName(req)}' is satisfied but has no verification case — ` +
-                      `consider adding: verify ${escapedName(nameText(req), SYSML_RESERVED_KEYWORDS)} by <VerificationCase>;`
+                      `consider adding: verify ${escapedName(nameText(req), SYSML_RESERVED_KEYWORDS)}; in a verification case's objective`
                     : `Requirement '${displayName(req)}' has no verification case — ` +
-                      `consider adding: verify ${escapedName(nameText(req), SYSML_RESERVED_KEYWORDS)} by <VerificationCase>;`;
+                      `consider adding: verify ${escapedName(nameText(req), SYSML_RESERVED_KEYWORDS)}; in a verification case's objective`;
                 diagnostics.push({
                     severity: DiagnosticSeverity.Warning,
                     range: req.selectionRange,

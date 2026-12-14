@@ -27,8 +27,15 @@ function find(elements: SysMLElementDTO[], name: string, type?: string): SysMLEl
     return undefined;
 }
 
+/** The relationships of `type`, as written: without the features their ends resolve to (see 'end chains'). */
 function relationships(text: string, type: string): RelationshipDTO[] {
-    return (model(text).relationships ?? []).filter(r => r.type === type);
+    return (model(text).relationships ?? []).filter(r => r.type === type)
+        .map(({ sourceChain: _source, targetChain: _target, ...written }) => written);
+}
+
+/** An element's ends, as written: without the features they resolve to (see 'end chains'). */
+function writtenEnds(element: SysMLElementDTO | undefined) {
+    return element?.ends?.map(({ chain: _chain, ...written }) => written);
 }
 
 describe('model export of diagram details', () => {
@@ -70,20 +77,20 @@ describe('model export of diagram details', () => {
 
         it('reports every end of an n-ary connection, which has no connection relationship', () => {
             const bus = find(model(text).elements!, 'bus')!;
-            expect(bus.ends).toEqual([{ path: 'a.p' }, { path: 'b.p' }, { path: 'c.p' }]);
+            expect(writtenEnds(bus)).toEqual([{ path: 'a.p' }, { path: 'b.p' }, { path: 'c.p' }]);
             expect(relationships(text, 'connection').some(r => r.name === 'bus')).toBe(false);
         });
 
         it('reports the names ends declare (`name ::> path`), as roles of the connection', () => {
-            expect(find(model(text).elements!, 'roles')!.ends).toEqual([
+            expect(writtenEnds(find(model(text).elements!, 'roles'))).toEqual([
                 { path: 'a', name: 'lead' }, { path: 'b', name: 'follower', multiplicity: '[1]' }, { path: 'c' },
             ]);
-            expect(find(model(text).elements!, 'quoted')!.ends).toEqual([{ path: 'a', name: 'end one' }, { path: 'b' }]);
+            expect(writtenEnds(find(model(text).elements!, 'quoted'))).toEqual([{ path: 'a', name: 'end one' }, { path: 'b' }]);
             expect(find(model(text).elements!, 'bus')!.ends!.some(end => 'name' in end)).toBe(false);
         });
 
         it('reports a binary connection whose ends declare multiplicities, with them', () => {
-            expect(find(model(text).elements!, 'cx')!.ends).toEqual([
+            expect(writtenEnds(find(model(text).elements!, 'cx'))).toEqual([
                 { path: 'a.p', multiplicity: '[1]' }, { path: 'b.p', multiplicity: '[0..*]' },
             ]);
             expect(relationships(text, 'connection')).toContainEqual(expect.objectContaining({
@@ -411,7 +418,8 @@ package Q { part def R; }`);
         expect(find(elements, 'd1', 'dependency')?.attributes?.clients).toBe('A');
         expect(find(elements, 'd2', 'dependency')?.attributes?.clients).toBe('A,B');
         expect(relationships.some(r => r.type === 'dependency' && r.source === 'A' && r.target === 'B' && r.name === 'd1')).toBe(true);
-        expect(relationships.some(r => r.type === 'dependency' && r.name === 'd2')).toBe(false);
+        // A dependency with several clients or suppliers relates each client to each supplier.
+        expect(relationships.filter(r => r.type === 'dependency' && r.name === 'd2').map(r => `${r.source}->${r.target}`)).toEqual(['A->Q', 'B->Q']);
     });
 
     it('reports imports with their kind and visibility', () => {
@@ -424,5 +432,125 @@ package Q { part def R; }`);
     it('reports an interface definition\'s ends and an interface usage\'s connection', () => {
         expect(find(elements, 'e1', 'port')).toBeDefined();
         expect(relationships.some(r => r.type === 'connection' && r.name === 'i1' && r.source === 'pa' && r.target === 'pb')).toBe(true);
+    });
+});
+
+describe('end chains (SysML 7.6.6, 7.13.2)', () => {
+    const text = `package P {
+    port def Q;
+    part def A { port p : Q; }
+    part def B :> A;
+    part sys {
+        part a : A; part b : B;
+        connect a.p to b.p;
+        bind a = b;
+        flow of Q from a.p to b.missing;
+        allocation al allocate a to b;
+        action act { action x; action y; first x then y; }
+        state st { state s1; state s2; transition t first s1 then s2; }
+        action seq { first start; then action; then done; }
+        ref rp = a.p;
+        attribute sum = a.p + 1;
+    }
+}`;
+    const exported = model(text);
+    const id = (name: string, type?: string) => find(exported.elements!, name, type)!.symbolId;
+    const a = () => id('a'), b = () => id('b');
+    const p = () => find(find(exported.elements!, 'A')!.children, 'p')!.symbolId;
+    const of = (type: string) => (exported.relationships ?? []).filter(r => r.type === type);
+
+    it('gives each end of a connection one symbolId per part, through inherited features', () => {
+        const [connection] = of('connection').filter(r => r.source === 'a.p');
+        expect(connection.sourceChain).toEqual([a(), p()]);
+        expect(connection.targetChain).toEqual([b(), p()]);
+    });
+
+    it('gives the connection usage\'s own ends their chains too', () => {
+        const usage = find(find(exported.elements!, 'sys')!.children, 'a.p→b.p')
+            ?? find(exported.elements!, 'sys')!.children.find(c => c.ends?.[0]?.path === 'a.p')!;
+        expect(usage.ends!.map(end => end.chain)).toEqual([[a(), p()], [b(), p()]]);
+    });
+
+    it('resolves the ends of bindings, allocations, successions and transitions', () => {
+        expect(of('binding').find(r => r.source === 'a')).toMatchObject({ sourceChain: [a()], targetChain: [b()] });
+        expect(of('allocation')[0]).toMatchObject({ sourceChain: [a()], targetChain: [b()] });
+        expect(of('succession').find(r => r.source === 'x')).toMatchObject({ sourceChain: [id('x')], targetChain: [id('y')] });
+        expect(of('transition').find(r => r.source === 's1')).toMatchObject({ sourceChain: [id('s1')], targetChain: [id('s2')] });
+    });
+
+    it('resolves an unnamed node of an action body to its own element', () => {
+        const seq = find(exported.elements!, 'seq')!;
+        const node = seq.children.find(child => !child.name)!;
+        const toNode = of('succession').find(r => r.target === 'action#1')!;
+        expect(toNode.targetChain).toEqual([node.symbolId]);
+        expect(of('succession').find(r => r.source === 'action#1')!.sourceChain).toEqual([node.symbolId]);
+    });
+
+    it('resolves a value written as a feature path alone, and no other expression', () => {
+        expect(find(exported.elements!, 'rp')!.valueChain).toEqual([a(), p()]);
+        expect(find(exported.elements!, 'sum')!.valueChain).toBeUndefined();
+    });
+
+    it('marks the parts of an end that do not resolve with null', () => {
+        const flow = of('flow')[0];
+        expect(flow.sourceChain).toEqual([a(), p()]);
+        expect(flow.targetChain).toEqual([b(), null]);
+    });
+});
+
+describe('satisfy, verify and dependency from the syntax tree (SysML 8.2.2.21.3, 8.2.2.24, KerML 8.2.3.2)', () => {
+    const text = `package P {
+    requirement def RD; requirement r1 : RD; requirement r2;
+    part p { satisfy r1; }
+    satisfy r2 by p;
+    not satisfy r1 by p;
+    // satisfy commented by p;
+    verification def V { objective { verify r1; } }
+    dependency d from p to r1;
+    dependency from p, r1 to r2;
+}`;
+    const exported = model(text);
+    const id = (name: string) => find(exported.elements!, name)!.symbolId;
+    const of = (type: string) => (exported.relationships ?? []).filter(r => r.type === type);
+
+    it('reports each satisfy from its satisfying feature, else its owner, to the requirement, with ids and where it is', () => {
+        expect(of('satisfy').map(r => [r.sourceId, r.targetId, r.isNegated ?? false, r.range?.start.line])).toEqual([
+            [id('p'), id('r2'), false, 3],
+            [id('p'), id('r1'), true, 4],
+            [id('p'), id('r1'), false, 2],
+        ]);
+    });
+
+    it('never reads satisfy from a comment', () => {
+        expect(of('satisfy').some(r => r.target === 'commented')).toBe(false);
+    });
+
+    it('reports verify from the verification case', () => {
+        expect(of('verify')).toEqual([expect.objectContaining({ source: 'V', sourceId: id('V'), target: 'r1', targetId: id('r1') })]);
+    });
+
+    it('reports a dependency from each client to each supplier, resolved', () => {
+        expect(of('dependency').map(r => [r.source, r.target, r.sourceId, r.targetId])).toEqual([
+            ['p', 'r1', id('p'), id('r1')],
+            ['p', 'r2', id('p'), id('r2')],
+            ['r1', 'r2', id('r1'), id('r2')],
+        ]);
+    });
+});
+
+describe('perform, exhibit and include targets (SysML 8.2.2.17, 8.2.2.18, 8.2.2.25)', () => {
+    const text = `package P {
+    action act; state st; use case uc; part w { action inner; }
+    part q { perform act; exhibit st; perform w.inner; }
+    use case u { include uc; }
+}`;
+    const exported = model(text);
+    const performed = (owner: string) => find(exported.elements!, owner)!.children
+        .map(child => child.relationships.find(r => r.type === 'referenceSubsetting')?.targetId);
+
+    it('gives the element each one references, through a feature chain too', () => {
+        const id = (name: string) => find(exported.elements!, name)!.symbolId;
+        expect(performed('q')).toEqual([id('act'), id('st'), id('inner')]);
+        expect(performed('u')).toEqual([id('uc')]);
     });
 });

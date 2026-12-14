@@ -1162,6 +1162,32 @@ export class NamespaceResolver {
     }
 
     /**
+     * Resolve a feature path written in `namespace` -- an end of a connector,
+     * binding, flow, succession or transition (SysML 7.6.6, 7.13.2): its first
+     * qualified name as any reference from `namespace` outward, each later one
+     * a feature of the feature before it, or of one of that one's generals.
+     * One result per `.`-separated part, undefined from the first part that
+     * does not resolve on; empty when `path` is no feature path.
+     */
+    resolveFeaturePath(namespace: SysMLSymbol | undefined, path: string, indexes: SymbolIndexes): (SysMLSymbol | undefined)[] {
+        const [scanned] = scanFeaturePaths(path);
+        if (!scanned) return [];
+        const chain: (SysMLSymbol | undefined)[] = [];
+        let feature: SysMLSymbol | undefined;
+        for (const [index, qualified] of scanned.qualifiedNames.entries()) {
+            if (index === 0) {
+                feature = this.resolveReferenceIn(namespace, qualified.name, indexes).symbol;
+            } else {
+                const [member, ...rest] = qualified.segments;
+                feature = feature && this.resolveFeatureReference(feature, member.name, indexes).symbol;
+                for (const segment of rest) feature = feature && this.resolveMemberReference(feature, segment.name, indexes).symbol;
+            }
+            chain.push(feature);
+        }
+        return chain;
+    }
+
+    /**
      * Resolve the feature named `name` that a feature of `owningType`
      * redefines (KerML 8.2.3.5.1): the basic resolution of `name` with each
      * type `owningType` specializes in turn as the local namespace, until one
