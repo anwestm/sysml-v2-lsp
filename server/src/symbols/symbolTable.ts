@@ -1512,12 +1512,18 @@ export class SymbolTable {
         const usage = isVerify ? this.childRule(ctx, g.sysmlRule(SysMLv2Parser.RULE_requirementVerificationUsage)) : ctx;
         if (!usage) return undefined;
         const reference = this.childRule(usage, g.kermlRule(KerMLParser.RULE_ownedReferenceSubsetting));
-        const requirement = reference ? this.cleanTransitionText(reference.getText()) : this.ownIdentification(usage)?.name;
+        const declared = reference ? undefined : this.ownIdentification(usage)?.name;
+        const requirement = reference ? this.cleanTransitionText(reference.getText()) : declared;
         if (!requirement) return undefined;
+        const requirementPath = reference ? reference.getText().trim() : quoteName(declared!);
         const subject = isVerify ? undefined : this.childRule(usage, g.sysmlRule(SysMLv2Parser.RULE_satisfactionSubjectMember));
         const by = subject && this.cleanTransitionText(subject.getText());
+        const byPath = by ? subject!.getText().trim() : undefined;
         const isNegated = !isVerify && this.hasToken(usage, 'not');
-        return { kind: isVerify ? 'verify' : 'satisfy', requirement, ...(by ? { by } : {}), ...(isNegated ? { isNegated } : {}), range: contextToRange(ctx) };
+        return {
+            kind: isVerify ? 'verify' : 'satisfy', requirement, requirementPath,
+            ...(by ? { by, byPath } : {}), ...(isNegated ? { isNegated } : {}), range: contextToRange(ctx),
+        };
     }
 
     /** Whether `ctx` has the keyword `text` among its own tokens. */

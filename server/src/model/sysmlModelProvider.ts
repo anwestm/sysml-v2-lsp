@@ -796,9 +796,10 @@ export class SysMLModelProvider {
         satisfactions = symbol?.ownedSatisfactions ?? [],
     ): RelationshipDTO[] {
         return satisfactions.map(satisfaction => {
-            const sourceChain = satisfaction.by ? context.chainOf(symbol, satisfaction.by) : undefined;
+            // Resolved as written: `satisfy 'structural overview';` names a requirement with a space in its name.
+            const sourceChain = satisfaction.by ? context.chainOf(symbol, satisfaction.byPath ?? satisfaction.by) : undefined;
             const sourceId = satisfaction.by ? lastOf(sourceChain) : symbol?.symbolId;
-            const targetChain = context.chainOf(symbol, satisfaction.requirement);
+            const targetChain = context.chainOf(symbol, satisfaction.requirementPath);
             const targetId = lastOf(targetChain);
             const source = satisfaction.by ?? (symbol && nameText(symbol));
             return {

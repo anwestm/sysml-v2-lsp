@@ -16,7 +16,7 @@
 import { canonicalUri, isSameDocumentUri } from '../utils/documentUri.js';
 import { joinQualifiedName, scanFeaturePaths, splitQualifiedName } from '../utils/identUtils.js';
 import { ElementRegistry, RegistryElement, RegistryRelationship } from './elementRegistry.js';
-import { FilterExpr, ImportTarget, ReferenceChain, KerMLElementKind, SysMLSymbol, isAnonymous, isDefinition, isType, memberNamesOf, SysMLElementKind, getKind, kindLanguage } from './sysmlElements.js';
+import { FilterExpr, ImportTarget, ReferenceChain, KerMLElementKind, SysMLSymbol, isAnonymous, isDefinition, isKerMLFeature, isType, isUsage, memberNamesOf, SysMLElementKind, getKind, kindLanguage } from './sysmlElements.js';
 
 /**
  * The symbols of the workspace, indexed for the requests that search them by
@@ -36,6 +36,33 @@ export interface SymbolIndexes {
 function isEndFeature(symbol: SysMLSymbol): boolean {
     return symbol.prefixKeywords?.includes('end') ?? false;
 }
+
+/** A parameter other than the result parameter: a feature with a direction (KerML 8.3.4.7, `Type::directedFeature`). */
+function isPositionalParameter(symbol: SysMLSymbol): boolean {
+    return !symbol.isReturn && (symbol.prefixKeywords ?? []).some(keyword => keyword === 'in' || keyword === 'out' || keyword === 'inout');
+}
+
+/**
+ * Behaviors and steps, whose parameters redefine their generals' parameters by
+ * position (KerML `checkFeatureParameterRedefinition`, 8.3.3.3): KerML behaviors,
+ * functions and predicates and their steps and expressions, and the SysML
+ * definitions and usages built on them (actions, states, calculations,
+ * constraints, requirements, cases, use cases, viewpoints).
+ */
+const BEHAVIOR_OR_STEP: ReadonlySet<KerMLElementKind | SysMLElementKind> = new Set<KerMLElementKind | SysMLElementKind>([
+    KerMLElementKind.Behavior, KerMLElementKind.Function, KerMLElementKind.Predicate, KerMLElementKind.Interaction,
+    KerMLElementKind.Step, KerMLElementKind.Expression, KerMLElementKind.BooleanExpression, KerMLElementKind.Invariant,
+    SysMLElementKind.ActionDef, SysMLElementKind.ActionUsage, SysMLElementKind.PerformActionUsage,
+    SysMLElementKind.AcceptActionUsage, SysMLElementKind.SendActionUsage, SysMLElementKind.AssignmentActionUsage,
+    SysMLElementKind.IfActionUsage, SysMLElementKind.WhileLoopActionUsage, SysMLElementKind.ForLoopActionUsage,
+    SysMLElementKind.StateDef, SysMLElementKind.StateUsage, SysMLElementKind.ExhibitStateUsage,
+    SysMLElementKind.CalcDef, SysMLElementKind.CalcUsage, SysMLElementKind.ConstraintDef, SysMLElementKind.ConstraintUsage,
+    SysMLElementKind.RequirementDef, SysMLElementKind.RequirementUsage, SysMLElementKind.ConcernDef, SysMLElementKind.ConcernUsage,
+    SysMLElementKind.ViewpointDef, SysMLElementKind.ViewpointUsage, SysMLElementKind.CaseDef, SysMLElementKind.CaseUsage,
+    SysMLElementKind.AnalysisCaseDef, SysMLElementKind.AnalysisCaseUsage, SysMLElementKind.VerificationCaseDef,
+    SysMLElementKind.VerificationCaseUsage, SysMLElementKind.UseCaseDef, SysMLElementKind.UseCaseUsage,
+    SysMLElementKind.IncludeUseCaseUsage,
+]);
 
 /** One entry in a namespace's resolved member table (see `NamespaceResolver.getResolvedMembers`). */
 export interface ResolvedMember {
@@ -1128,6 +1155,19 @@ export class NamespaceResolver {
             const generalEnds = this.ownedMembersOf(general, indexes).filter(isEndFeature);
             ownedEnds.forEach((_, position) => { if (generalEnds[position]) redefinedByOwned.add(generalEnds[position]); });
         }
+        // KerML `checkFeatureParameterRedefinition` (8.3.3.3): in a behavior or step, an owned
+        // parameter other than the result, without redefinitions of its own, redefines the parameter
+        // at its position of each general behavior or step (`action a : A { in x; }` redefines A's first parameter).
+        const ownedParameters = BEHAVIOR_OR_STEP.has(type.kind) ? ownedSymbols.filter(isPositionalParameter) : [];
+        for (const general of ownedParameters.length > 0 ? generals : []) {
+            if (general === type || !BEHAVIOR_OR_STEP.has(general.kind)) continue;
+            const generalParameters = this.parametersOf(general, indexes);
+            ownedParameters.forEach((owned, position) => {
+                const explicit = (owned.redefinedFeatureTargets?.length ?? 0) > 0
+                    || this.standaloneOf(owned, indexes).some(relationship => relationship.kind === 'redefinition');
+                if (!explicit && generalParameters[position]) redefinedByOwned.add(generalParameters[position]);
+            });
+        }
         const inheritedFeatures = new Set(inheritable.map(([, entry]) => entry.symbol));
         const redefinedByInherited = new Set([...inheritedFeatures]
             .flatMap(feature => [...this.allRedefinedFeaturesOf(feature, indexes)].filter(redefined => redefined !== feature)));
@@ -1135,6 +1175,25 @@ export class NamespaceResolver {
             if (redefinedByInherited.has(entry.symbol)) continue;
             if ([...this.allRedefinedFeaturesOf(entry.symbol, indexes)].some(feature => redefinedByOwned.has(feature))) continue;
             addMember(name, entry);
+        }
+    }
+
+    /** Behaviors and steps whose parameters are being collected, so that circular specialization ends. */
+    private readonly collectingParameters = new Set<SysMLSymbol>();
+
+    /**
+     * The parameters of a behavior or step other than its result, in order
+     * (KerML `Type::directedFeature`): its owned ones, then those it inherits.
+     */
+    private parametersOf(behavior: SysMLSymbol, indexes: SymbolIndexes): SysMLSymbol[] {
+        const owned = this.ownedMembersOf(behavior, indexes).filter(isPositionalParameter);
+        if (this.collectingParameters.has(behavior)) return owned;
+        this.collectingParameters.add(behavior);
+        try {
+            const inherited = this.inheritedMembersOf(behavior, indexes).map(member => member.symbol).filter(isPositionalParameter);
+            return [...owned, ...inherited.filter(parameter => !owned.includes(parameter))];
+        } finally {
+            this.collectingParameters.delete(behavior);
         }
     }
 
@@ -1210,7 +1269,9 @@ export class NamespaceResolver {
      * qualified name as any reference from `namespace` outward, each later one
      * a feature of the feature before it, or of one of that one's generals.
      * One result per `.`-separated part, undefined from the first part that
-     * does not resolve on; empty when `path` is no feature path.
+     * does not resolve on; empty when `path` is no feature path. A first part
+     * whose qualified name starts with a feature (`camera::optics`) gives one
+     * result per `::`-separated segment, as `camera.optics` would.
      */
     resolveFeaturePath(namespace: SysMLSymbol | undefined, path: string, indexes: SymbolIndexes): (SysMLSymbol | undefined)[] {
         const [scanned] = scanFeaturePaths(path);
@@ -1219,6 +1280,12 @@ export class NamespaceResolver {
         let feature: SysMLSymbol | undefined;
         for (const [index, qualified] of scanned.qualifiedNames.entries()) {
             if (index === 0) {
+                const throughFeatures = this.featureSegmentsOf(namespace, qualified.segments.map(segment => segment.name), indexes);
+                if (throughFeatures) {
+                    chain.push(...throughFeatures);
+                    feature = throughFeatures[throughFeatures.length - 1];
+                    continue;
+                }
                 feature = this.resolveReferenceIn(namespace, qualified.name, indexes).symbol;
             } else {
                 const [member, ...rest] = qualified.segments;
@@ -1226,6 +1293,27 @@ export class NamespaceResolver {
                 for (const segment of rest) feature = feature && this.resolveMemberReference(feature, segment.name, indexes).symbol;
             }
             chain.push(feature);
+        }
+        return chain;
+    }
+
+    /**
+     * The features of a qualified name whose first segment names a feature
+     * (`camera::optics` in `connect camera::optics to …`), one per segment,
+     * each later one a feature of the one before, as a `.` chain would give
+     * them; undefined when the name has one segment, when its first segment
+     * is no feature (a package or definition qualifies the name instead) or
+     * when a later segment does not resolve.
+     */
+    private featureSegmentsOf(namespace: SysMLSymbol | undefined, segments: readonly string[], indexes: SymbolIndexes): SysMLSymbol[] | undefined {
+        if (segments.length < 2) return undefined;
+        const first = this.resolveReferenceIn(namespace, segments[0], indexes).symbol;
+        if (!first || !(isUsage(first.kind) || isKerMLFeature(first.kind))) return undefined;
+        const chain: SysMLSymbol[] = [first];
+        for (const segment of segments.slice(1)) {
+            const next = this.resolveFeatureReference(chain[chain.length - 1], segment, indexes).symbol;
+            if (!next) return undefined;
+            chain.push(next);
         }
         return chain;
     }
