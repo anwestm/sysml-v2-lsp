@@ -17,6 +17,13 @@
 
 ### Fixed
 
+- No more false diagnostics on valid models of the OMG release (errors 61 → 8, warnings 70 → 17 in `CONFORMANCE.md`):
+  - A snapshot or time slice (`snapshot s;`, `timeslice part t { … }`; SysML 8.2.2.9.2 PortionUsage, or an occurrence usage with a portion kind) is an occurrence usage of its own, with its members, in `sysml/model` and document symbols. Its generals include the occurrence it is a portion of (SysML 7.9.4), so `:>> t` in it redefines the owner's `t`. Features of the same name in sibling snapshots are no longer `ambiguous-namespace-name`. New `SysMLSymbol.portionKind`.
+  - A requirement's or case's `subject` redefines the subject of its generals (SysML `checkRequirementUsageSubjectRedefinition`), which is no longer inherited next to it.
+  - Feature chains in constraint expressions (`w.m > 0`) are resolved through the features' types, with redefinition hiding, before `unresolved-constraint-reference`.
+  - Comments, documentation and dependencies have no types, specializations or redefinitions: words of a comment (`/* Value properties */`) no longer give `unresolved-type`.
+  - A constraint whose body is only documentation is valid (SysML 7.19.2, the expression is optional): no `invalid-constraint-body`.
+
 - satisfy and verify relationships come from the syntax tree (SysML 8.2.2.21.3 `SatisfyRequirementUsage`, 8.2.2.24 `RequirementVerificationMember`), also at a document's top level. They were read from the text: a `satisfy` in a comment counted, `satisfy requirement r : R` satisfied a requirement named `r`, and only the first `satisfy` and `verify` of an element counted.
 - A feature typed by a conjugated port definition (`port p : ~P;`) inherits `P`'s features (KerML 8.3.3.1.4 `Conjugation`, SysML 8.3.12.3), so a feature chain through it (`t.p.fuel`) resolves.
 - An owned end feature redefines the end feature at its position of each general (KerML `checkFeatureEndRedefinition`): `connection c : C { end a ::> x; }` no longer also inherits `C`'s first end.

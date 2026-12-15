@@ -1175,6 +1175,14 @@ export class NamespaceResolver {
                     if ((owned.redefinedFeatureTargets ?? []).length === 0 && generalParameters[position]) redefinedByOwned.add(generalParameters[position]);
                 });
             }
+            // SysML: the subject of a requirement, case or use case is its first parameter (8.3.21.2,
+            // `checkRequirementDefinitionSubjectParameterPosition`), so it redefines each general's subject.
+            const ownedSubject = ownedSymbols.find(owned => owned.kind === SysMLElementKind.SubjectUsage
+                && (owned.redefinedFeatureTargets ?? []).length === 0);
+            for (const general of ownedSubject ? generals : []) {
+                const generalSubject = this.subjectOf(general, indexes);
+                if (generalSubject) redefinedByOwned.add(generalSubject);
+            }
             // KerML `checkFunctionResultParameterRedefinition`, `checkExpressionResultParameterRedefinition`
             // (8.3.4.7): a result parameter redefines the result parameter of each general.
             const ownedResult = ownedSymbols.find(owned => owned.isReturn && (owned.redefinedFeatureTargets ?? []).length === 0);
@@ -1206,6 +1214,18 @@ export class NamespaceResolver {
         this.parametersInProgress.add(type);
         try {
             return this.inheritedMembersOf(type, indexes).map(member => member.symbol).filter(isNonResultParameter);
+        } finally {
+            this.parametersInProgress.delete(type);
+        }
+    }
+
+    /** The subject of `type`: its own, else the one it inherits (a requirement usage typed by a definition with one). */
+    private subjectOf(type: SysMLSymbol, indexes: SymbolIndexes): SysMLSymbol | undefined {
+        const own = this.ownedMembersOf(type, indexes).find(member => member.kind === SysMLElementKind.SubjectUsage);
+        if (own || this.parametersInProgress.has(type)) return own;
+        this.parametersInProgress.add(type);
+        try {
+            return this.inheritedMembersOf(type, indexes).map(member => member.symbol).find(member => member.kind === SysMLElementKind.SubjectUsage);
         } finally {
             this.parametersInProgress.delete(type);
         }
@@ -1253,6 +1273,11 @@ export class NamespaceResolver {
             generals.push(relationship.conjugated ? this.conjugatedOriginOf(relationship, indexes) : this.targetSymbolOf(relationship, indexes));
         }
         if (type.namingReference !== undefined && !type.namedByRedefinition) generals.push(this.resolveNamingFeature(type, indexes));
+        // A snapshot or time slice is a portion of the occurrence that owns it, the same thing for a
+        // time (SysML 7.9.4, KerML `isPortion`): it has that occurrence's features, which its members redefine
+        // (`timeslice t { :>> mass = 2500; }`). The library expresses this by implied specializations
+        // (`Occurrence::snapshots`, `timeSlices`) the server does not make; the owner stands for them.
+        if (type.portionKind !== undefined) generals.push(ownerOf(type, indexes));
         return [...new Set(generals.filter((general): general is SysMLSymbol => general !== undefined))];
     }
 
@@ -1343,6 +1368,14 @@ export class NamespaceResolver {
             for (const target of current.redefinedFeatureTargets ?? []) {
                 const redefined = this.resolveRedefinedFeature(owner, target, indexes).symbol;
                 if (redefined) all.add(redefined);
+            }
+            // A subject without a redefinition of its own redefines its owner's generals' subjects (`addInheritedMembers`).
+            if (current.kind === SysMLElementKind.SubjectUsage && !(current.redefinedFeatureTargets ?? []).length
+                && BEHAVIOR_OR_STEP_KINDS.has(owner.kind)) {
+                for (const general of this.generalsOf(owner, indexes)) {
+                    const subject = BEHAVIOR_OR_STEP_KINDS.has(general.kind) ? this.subjectOf(general, indexes) : undefined;
+                    if (subject) all.add(subject);
+                }
             }
         }
         return all;

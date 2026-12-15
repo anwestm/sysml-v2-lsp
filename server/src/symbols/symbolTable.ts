@@ -305,6 +305,9 @@ const PREFIX_EXTENSION_RULES = new RuleSet({
  * 8.2.2.6.3 `ReferenceUsage`, 8.2.2.6.6 `MultiplicityPart`, 8.2.2.9 `isIndividual`;
  * KerML 8.2.4.1.1 `TypePrefix`, 8.2.4.3.1 `BasicFeaturePrefix`/`EndFeaturePrefix`).
  */
+/** SysML's `snapshot` and `timeslice` (8.2.2.9.2 PortionKind); KerML has no such rule. */
+const PORTION_KIND_RULE = new RuleSet({ sysml: [SysMLv2Parser.RULE_portionKind] });
+
 const PREFIX_KEYWORD_TOKENS = new TokenSet({
     kerml: [
         KerMLLexer.IN,
@@ -1300,15 +1303,19 @@ export class SymbolTable {
         // A send, accept, assign, if or loop action declares no type or direction of its own: a
         // `: T` or `in` in its declaration belongs to its payload, iterator or range (8.2.2.17.3).
         const actionNode = ACTION_NODE_KINDS.has(kind);
+        // A comment, documentation or dependency has no type, specialization or redefinition
+        // (KerML 8.2.3.3.2, 8.2.3.3.1): a `: T` or `:>` read from its text is a word of the comment.
+        const declaresTypes = declaresFeatures && kind !== KerMLElementKind.Comment
+            && kind !== KerMLElementKind.Doc && kind !== KerMLElementKind.Dependency;
         // Extract type names for both usages (typing) and definitions (specialization)
-        const typeNames = !declaresFeatures || actionNode ? []
+        const typeNames = !declaresTypes || actionNode ? []
             : isFlow(kind)
                 ? this.extractFlowTypeNames(ctx)
                 : transition
                     ? this.extractTransitionTypeNames(ctx)
                     : this.extractTypeNames(ctx);
-        const specializationNames = declaresFeatures ? this.extractSpecializationNames(ctx) : [];
-        const redefinitions = declaresFeatures ? this.findRedefinitions(ctx) : [];
+        const specializationNames = declaresTypes ? this.extractSpecializationNames(ctx) : [];
+        const redefinitions = declaresTypes ? this.findRedefinitions(ctx) : [];
         const naming = anonymous || !declaresFeatures ? undefined : this.namingReference(ctx, kind);
         const namingReference = naming?.reference.getText();
         const typeName = typeNames[0];
@@ -1369,6 +1376,7 @@ export class SymbolTable {
             visibility,
             featureValue,
             prefixKeywords: prefixKeywords.length > 0 ? prefixKeywords : undefined,
+            portionKind: declaresTypes && !actionNode ? this.portionKindOf(ctx) : undefined,
             isReturn: this.isReturnParameter(ctx) || undefined,
             ownedSpecializations: ownedSpecializations.length > 0 ? ownedSpecializations : undefined,
             source: transition?.source,
@@ -2858,6 +2866,27 @@ export class SymbolTable {
      * order (`in`, `abstract`, `constant`, `ref`, `end`, `ordered`, ...),
      * read only from the rules in `PREFIX_PATH_RULES`.
      */
+    /**
+     * The `snapshot` or `timeslice` keyword of an occurrence usage's own
+     * declaration (SysML 8.2.2.9.2 PortionKind), as in `snapshot s;` or
+     * `timeslice part t;`, read only from the rules in `PREFIX_PATH_RULES`.
+     */
+    private portionKindOf(ctx: ParserRuleContext): 'snapshot' | 'timeslice' | undefined {
+        const visit = (node: ParserRuleContext): 'snapshot' | 'timeslice' | undefined => {
+            for (let i = 0; i < node.getChildCount(); i++) {
+                const child = node.getChild(i);
+                if (!(child instanceof ParserRuleContext)) continue;
+                if (PORTION_KIND_RULE.has(this.language.grammar, child.ruleIndex)) return child.getText() === 'snapshot' ? 'snapshot' : 'timeslice';
+                if (PREFIX_PATH_RULES.has(this.language.grammar, child.ruleIndex)) {
+                    const kind = visit(child);
+                    if (kind) return kind;
+                }
+            }
+            return undefined;
+        };
+        return visit(ctx);
+    }
+
     private extractPrefixKeywords(ctx: ParserRuleContext): string[] {
         const keywords: string[] = [];
         const visit = (node: ParserRuleContext): void => {

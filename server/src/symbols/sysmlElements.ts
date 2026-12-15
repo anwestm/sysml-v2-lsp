@@ -321,6 +321,8 @@ export interface SysMLSymbol {
      * order (`in`, `abstract`, `constant`, `ref`, `end`, `ordered`, ...).
      */
     prefixKeywords?: string[];
+    /** For a portion usage, its portion kind (SysML 8.2.2.9.2): a snapshot or a time slice of its owner. */
+    portionKind?: 'snapshot' | 'timeslice';
     /**
      * True for a result parameter: the usage owned by a `ReturnParameterMember`
      * (SysML 8.2.2.19, also in a case body, 7.23.2), whose direction is `out`
