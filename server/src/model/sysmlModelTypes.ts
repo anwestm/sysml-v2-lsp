@@ -325,7 +325,7 @@ export interface SysMLElementDTO {
 
     ends?: {
         path: string; name?: string; multiplicity?: string;
-        /** The features `path` resolves to, one `symbolId` per `.`-separated part (`null` where one does not resolve); see `RelationshipDTO.sourceChain`. */
+        /** The features `path` resolves to, one `symbolId` per `.`-separated part and feature qualifier (`null` where one does not resolve); see `RelationshipDTO.sourceChain`. */
         chain?: (string | null)[];
     }[];
 
@@ -380,7 +380,9 @@ export interface RelationshipDTO {
     /**
      * For a connection, interface, allocation, binding, flow, succession or
      * transition: the features its source end resolves to, one `symbolId` per
-     * `.`-separated part of `source` (`a.p.q` gives three), `null` from the
+     * `.`-separated part of `source` (`a.p.q` gives three), and one more for
+     * each feature a part's qualified name is qualified by (`a::p` gives two,
+     * as `a.p`; `Pkg::a.p` two, `Pkg` being no feature), `null` from the
      * first part that does not resolve on. Resolved as any reference from the
      * namespace the end is written in (SysML 7.6.6), with visibility, imports
      * and inherited features. Absent when no part resolves.

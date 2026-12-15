@@ -20,6 +20,8 @@
 - A feature typed by a conjugated port definition (`port p : ~P;`) inherits `P`'s features (KerML 8.3.3.1.4 `Conjugation`, SysML 8.3.12.3), so a feature chain through it (`t.p.fuel`) resolves.
 - An owned end feature redefines the end feature at its position of each general (KerML `checkFeatureEndRedefinition`): `connection c : C { end a ::> x; }` no longer also inherits `C`'s first end.
 - A name with a dot in it keeps its quotes in an end as written (`then 'state1.1';` gave `state1.1`, which reads as a feature chain).
+- A parameter of an action, state, calculation, constraint, case or other Behavior or Step, other than its result, with no redefinition of its own redefines the parameter at its position of each general that is one (KerML `checkFeatureParameterRedefinition`): `action decode : Decode { in pwmSignal; out throttlePercent; }` no longer also inherits `Decode`'s two parameters, and `inheritedMembers` has each parameter once. A result parameter redefines each general's result (`checkFunctionResultParameterRedefinition`). A step typed by a behavior without parameters of its own counts the ones it inherits.
+- An end through a qualified name whose qualifiers are features (`connect camera::optics to camera::imaging;`) gives in `sourceChain`, `targetChain` and `ends[].chain` one `symbolId` for each of those features, as the feature chain `camera.optics` does: it gave only `optics`. A qualifier that is no feature (`Pkg::a.p`) gives none.
 - `verify r by T;` outside a requirement body, which is not SysML and the parser reports, no longer counts as verifying `r`. The unverified-requirement warning suggests `verify r;` in a verification case's objective instead.
 
 ## [0.50.0]

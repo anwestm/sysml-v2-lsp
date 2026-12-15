@@ -669,3 +669,73 @@ describe('connection ends redefine their definition\'s ends by position (KerML c
         expect(find(exported.elements!, 'c')!.inheritedMembers).toEqual([{ id: w, visibility: 'public' }]);
     });
 });
+
+describe('parameters redefine their general\'s parameters by position (KerML checkFeatureParameterRedefinition)', () => {
+    const exported = model(`package P {
+    action def Decode { in pwmSignal : Real; out throttlePercent : Real; attribute gain; }
+    action flowA {
+        action decode : Decode { in pwmSignal : Real; out throttlePercent : Real; }
+        action renamed : Decode { in raw; }
+        action explicit : Decode { in extra :>> throttlePercent; }
+        action bare : Decode;
+        action fromStep :> bare { in s; out t; }
+    }
+    calc def Area { in w : Real; in h : Real; return a : Real; }
+    calc area : Area { in width : Real; return result : Real; }
+    part def Box { in item x; }
+    part box : Box { in item y; }
+}`);
+    const all = (elements: SysMLElementDTO[]): SysMLElementDTO[] => elements.flatMap(e => [e, ...all(e.children)]);
+    const names = (name: string) => (find(exported.elements!, name)!.inheritedMembers ?? [])
+        .map(member => all(exported.elements!).find(e => e.symbolId === member.id)!.name).sort();
+
+    it('inherits none of the parameters an action redeclares at the same positions', () => {
+        expect(names('decode')).toEqual(['gain']);
+    });
+
+    it('matches by position, not by name', () => {
+        expect(names('renamed')).toEqual(['gain', 'throttlePercent']);
+    });
+
+    it('leaves a parameter with its own redefinition to that redefinition', () => {
+        expect(names('explicit')).toEqual(['gain', 'pwmSignal']);
+    });
+
+    it('redefines the parameters a step inherits when its general owns none', () => {
+        expect(names('fromStep')).toEqual(['gain']);
+    });
+
+    it('leaves the result parameter out of the positions', () => {
+        expect(names('area')).toEqual(['h']);
+    });
+
+    it('applies to Behaviors and Steps only', () => {
+        expect(names('box')).toEqual(['x']);
+    });
+});
+
+describe('end chains through a qualified name whose qualifiers are features', () => {
+    const exported = model(`package P {
+    part def Cam { part optics; part imaging; port p; }
+    package Q { part shared : Cam; }
+    part def Assembly {
+        part camera : Cam;
+        connection lens connect camera::optics to camera::imaging;
+        connection deep connect camera::optics to Q::shared.p;
+    }
+}`);
+    const id = (name: string) => find(exported.elements!, name)!.symbolId;
+    const member = (owner: string, name: string) => find(find(exported.elements!, owner)!.children, name)!.symbolId;
+    const usage = (name: string) => find(exported.elements!, name)!;
+
+    it('gives one symbolId for each feature it passes through, as a feature chain would', () => {
+        expect(usage('lens').ends!.map(end => end.chain)).toEqual([
+            [id('camera'), member('Cam', 'optics')],
+            [id('camera'), member('Cam', 'imaging')],
+        ]);
+    });
+
+    it('gives none for a qualifier that is no feature', () => {
+        expect(usage('deep').ends![1].chain).toEqual([id('shared'), member('Cam', 'p')]);
+    });
+});
