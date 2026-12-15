@@ -219,6 +219,13 @@ export interface SysMLElementDTO {
     displayName: string;
 
     /**
+     * The element's qualified name as KerML `qualifiedName` represents it
+     * (8.3.2.1.2): each segment as `escapedName()` writes it, joined by `::`.
+     * Absent for an element that has none: one without a name, or owned by one.
+     */
+    qualifiedName?: string;
+
+    /**
      * The element's symbol ID: a version 5 UUID derived from the project ID and
      * its name, or, without one, its declaration. The same after a reload, but
      * not the KerML `elementId`: a rename gives a new one.
@@ -289,7 +296,38 @@ export interface SysMLElementDTO {
      * reference path and the multiplicity it declares, as written (`[1]`).
      * Present for an n-ary connector too, which has no `connection` relationship.
      */
-    ends?: { path: string; name?: string; multiplicity?: string }[];
+    /**
+     * For a view or view definition: the `symbolId` of the element each of its
+     * expose targets (`attributes.exposeTargets`, in order) names, without its
+     * `::*` or `::**`, resolved as an import's target from the view outward
+     * (SysML 7.26.3: an expose is an import); `null` where one does not resolve.
+     */
+    exposeTargetIds?: (string | null)[];
+
+    /** For an alias (`alias A for T;`): the `symbolId` of the element it names, resolved from its namespace (SysML 7.5.3). */
+    aliasTargetId?: string;
+
+    /**
+     * For a type (a definition or usage, a KerML classifier or feature): the
+     * memberships it inherits (KerML 8.3.3.1.10 `inheritedMemberships`), by
+     * `symbolId` with their visibility, without the features redefined by one
+     * it owns or by another inherited one, in the order of its generals.
+     */
+    inheritedMembers?: { id: string; visibility: 'public' | 'protected' }[];
+
+    /**
+     * For a feature whose value is a feature path alone (`in x = trigger.scene;`,
+     * `attributes.value`): the features it resolves to, one `symbolId` per
+     * `.`-separated part, `null` from the first that does not resolve on.
+     * Resolved from the namespace owning the feature (SysML 7.6.6).
+     */
+    valueChain?: (string | null)[];
+
+    ends?: {
+        path: string; name?: string; multiplicity?: string;
+        /** The features `path` resolves to, one `symbolId` per `.`-separated part (`null` where one does not resolve); see `RelationshipDTO.sourceChain`. */
+        chain?: (string | null)[];
+    }[];
 
     /**
      * The metadata usages the element's own body declares (`@M { a = 1; }`;
@@ -338,6 +376,24 @@ export interface RelationshipDTO {
 
     /** `symbolId` of the element whose body declares the relationship, when it has no element of its own. */
     ownerId?: string;
+
+    /**
+     * For a connection, interface, allocation, binding, flow, succession or
+     * transition: the features its source end resolves to, one `symbolId` per
+     * `.`-separated part of `source` (`a.p.q` gives three), `null` from the
+     * first part that does not resolve on. Resolved as any reference from the
+     * namespace the end is written in (SysML 7.6.6), with visibility, imports
+     * and inherited features. Absent when no part resolves.
+     */
+    sourceChain?: (string | null)[];
+    /** The same for the target end (`target`). */
+    targetChain?: (string | null)[];
+
+    /** For a satisfy, verify or dependency: where it is declared. */
+    range?: RangeDTO;
+
+    /** For a satisfy written `not satisfy r;` (SysML 8.2.2.21.3): true. */
+    isNegated?: boolean;
 
     /** For a transition: its trigger's payload, as written. */
     trigger?: string;
@@ -390,8 +446,9 @@ export interface RelationshipDTO {
     /**
      * For a specialization: the `symbolId` of the element its target resolves
      * to (its general); absent when unresolved or ambiguous, and when it is a
-     * standard library element, which has no `symbolId`. `target` stays the
-     * text as written.
+     * standard library element, which has no `symbolId`. For a conjugated
+     * port typing (`: ~P`), the port definition `P` it conjugates. `target`
+     * stays the text as written.
      */
     targetId?: string;
 

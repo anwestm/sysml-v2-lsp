@@ -375,8 +375,7 @@ package Design {
     part def Vehicle { }
     part car : Vehicle;
     satisfy Requirements::massReq by car;
-    verification case def MassTest { }
-    verify Requirements::massReq by MassTest;
+    verification def MassTest { objective { verify Requirements::massReq; } }
 }
 `, designUri);
 

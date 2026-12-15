@@ -234,9 +234,19 @@ export interface SysMLSymbol {
      * `first start;`, `then x;` after a node (from the lexically previous node),
      * `if g then x;` and `else x;` after a decision. A node declared without a name
      * (`then terminate;`, `then decide;`) is named by its keyword and its position
-     * among the owner's unnamed nodes (`terminate#1`). They have no symbol.
+     * among the owner's unnamed nodes (`terminate#1`); `sourceNode` and
+     * `targetNode` give where such a node is declared. They have no symbol.
      */
-    ownedSuccessions?: { source: string; target: string; guard?: string; isElse?: boolean }[];
+    ownedSuccessions?: { source: string; target: string; guard?: string; isElse?: boolean; sourceNode?: Range; targetNode?: Range }[];
+    /**
+     * The requirements its own body satisfies or verifies (SysML 8.2.2.21.3
+     * `SatisfyRequirementUsage`: `[not] satisfy r [by s];`, and 8.2.2.24
+     * `RequirementVerificationMember`: `verify r;`), each with the requirement
+     * as written, the satisfying feature as written (`by s`), and where the
+     * statement is. A declared requirement (`satisfy requirement r : R;`) is
+     * `requirement` by its name. They have no symbol.
+     */
+    ownedSatisfactions?: { kind: 'satisfy' | 'verify'; requirement: string; by?: string; isNegated?: boolean; range: Range }[];
     /** A state definition or usage declared `parallel` (SysML 8.2.2.18.2): its substates run concurrently. */
     isParallel?: boolean;
     /** For a perform action usage that is a state's `entry`, `do` or `exit` action: which (SysML 8.2.2.18.2). */

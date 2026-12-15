@@ -9,6 +9,18 @@
 - An unnamed for loop is no longer named after its variable (`for i : Integer in 1..n` is `action#N` in successions, like other unnamed actions).
 - A send, accept, assign, if or loop action reports no type or direction of its own: the type of an accept action's payload or of a for loop's iterator, and the `in` before its range, were reported as the action's.
 - Send and accept action usages (`send x to server;`, `accept r : Reply;`, and a state's `entry send …;` / `do accept …;`; SysML 8.2.2.17.3, 8.2.2.18.2) are elements of kinds `send action` and `accept action`, in `sysml/model` and document symbols. Their attribute `actionExpression` gives what they send or accept, as written (`x to server`, `r : Reply`, `when t > 10`). An unnamed one is shown by it.
+- `sysml/model` gives the ends of connections, interfaces, allocations, bindings, flows, successions and transitions resolved: `sourceChain` and `targetChain`, one `symbolId` per `.`-separated part of the end (`null` from the first part that does not resolve), resolved as any feature chain from the namespace the end is written in (SysML 7.6.6), through inherited features. An element's `ends` carry the same as `chain`. A succession to or from an unnamed node of a body (`action#1`, `decide#1`) resolves to that node's element. A feature whose value is a feature path alone gives its `valueChain`. New `NamespaceResolver.resolveFeaturePath`.
+- `sysml/model` gives each named element its `qualifiedName`, as KerML `qualifiedName` represents it (8.3.2.1.2), each import the `targetId` of the element it imports (SysML 7.5.3), and each type its `inheritedMembers` by `symbolId` with their visibility (KerML 8.3.3.1.10 `inheritedMemberships`, without redefined features). New `NamespaceResolver.inheritedMembersOf`.
+- `sysml/model` gives a view's `exposeTargetIds` (each expose target resolved as an import's, SysML 7.26.3) and an alias's `aliasTargetId`. A conjugated port typing (`: ~P`) gives as `targetId` the port definition `P` it conjugates.
+- satisfy and verify relationships give `sourceId`, `targetId`, `range` and, for `not satisfy`, `isNegated`; a dependency gives `sourceId`, `targetId` and `range`, and one relationship per client and supplier (it gave none for several).
+
+### Fixed
+
+- satisfy and verify relationships come from the syntax tree (SysML 8.2.2.21.3 `SatisfyRequirementUsage`, 8.2.2.24 `RequirementVerificationMember`), also at a document's top level. They were read from the text: a `satisfy` in a comment counted, `satisfy requirement r : R` satisfied a requirement named `r`, and only the first `satisfy` and `verify` of an element counted.
+- A feature typed by a conjugated port definition (`port p : ~P;`) inherits `P`'s features (KerML 8.3.3.1.4 `Conjugation`, SysML 8.3.12.3), so a feature chain through it (`t.p.fuel`) resolves.
+- An owned end feature redefines the end feature at its position of each general (KerML `checkFeatureEndRedefinition`): `connection c : C { end a ::> x; }` no longer also inherits `C`'s first end.
+- A name with a dot in it keeps its quotes in an end as written (`then 'state1.1';` gave `state1.1`, which reads as a feature chain).
+- `verify r by T;` outside a requirement body, which is not SysML and the parser reports, no longer counts as verifying `r`. The unverified-requirement warning suggests `verify r;` in a verification case's objective instead.
 
 ## [0.50.0]
 

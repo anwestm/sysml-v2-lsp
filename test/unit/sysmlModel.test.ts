@@ -298,18 +298,22 @@ package Demo {
     requirement r : R;
     part sys {
         satisfy r;
-        verify r;
     }
-    verify requirement r by sys;
+    requirement check { verify r; }
+    satisfy r by sys;
 }
 `, ['elements', 'relationships']);
 
-            const sys = model.elements!.find(e => e.name === 'Demo')!.children.find(e => e.name === 'sys')!;
-            const rels = model.relationships!.filter(r => r.type === 'satisfy' || r.type === 'verify');
-            expect(rels).toContainEqual({ type: 'satisfy', language: 'sysml', source: 'sys', sourceId: sys.symbolId, target: 'r' });
-            expect(rels).toContainEqual({ type: 'verify', language: 'sysml', source: 'sys', sourceId: sys.symbolId, target: 'r' });
-            // `by sys` gives the source as written: a name, without a symbol ID.
-            expect(rels.filter(r => r.type === 'verify' && r.source === 'sys' && r.sourceId === undefined)).toHaveLength(1);
+            const demo = model.elements!.find(e => e.name === 'Demo')!;
+            const sys = demo.children.find(e => e.name === 'sys')!;
+            const check = demo.children.find(e => e.name === 'check')!;
+            const r = demo.children.find(e => e.name === 'r')!;
+            const rels = model.relationships!.filter(r => r.type === 'satisfy' || r.type === 'verify')
+                .map(({ type, source, sourceId, target, targetId }) => ({ type, source, sourceId, target, targetId }));
+            expect(rels).toContainEqual({ type: 'satisfy', source: 'sys', sourceId: sys.symbolId, target: 'r', targetId: r.symbolId });
+            expect(rels).toContainEqual({ type: 'verify', source: 'check', sourceId: check.symbolId, target: 'r', targetId: r.symbolId });
+            // `by sys` is resolved too, from the namespace the statement is written in.
+            expect(rels.filter(r => r.type === 'satisfy' && r.sourceId === sys.symbolId)).toHaveLength(2);
         });
 
         it('should report a usage without a kind keyword as `ref`, and an action\'s parameters as its children', async () => {
@@ -840,12 +844,16 @@ package Demo {
 }
 `, ['elements', 'relationships']);
 
-            const transition = model.elements![0].children[0].children.find(e => e.name === 'aToB')!;
+            const machine = model.elements![0].children[0];
+            const transition = machine.children.find(e => e.name === 'aToB')!;
+            const state = (name: string) => machine.children.find(e => e.name === name)!.symbolId;
             expect(model.relationships).toContainEqual({
                 type: 'transition',
                 language: 'sysml',
                 source: 'a',
                 target: 'b',
+                sourceChain: [state('a')],
+                targetChain: [state('b')],
                 name: 'Tick',
                 trigger: 'Tick',
                 symbolId: transition.symbolId,

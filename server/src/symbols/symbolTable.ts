@@ -8,7 +8,7 @@ import { RuleSet, TokenSet } from '../language/grammarBinding.js';
 import { type LanguageDefinition } from '../language/languages.js';
 import { ParseResult } from '../parser/parseDocument.js';
 import { contextToRange, tokenToRange } from '../parser/positionUtils.js';
-import { escapedName, joinQualifiedName, joinReference, scanQualifiedNames, splitQualifiedName, unquoteName as decodeName } from '../utils/identUtils.js';
+import { escapedName, joinQualifiedName, joinReference, quoteName, scanQualifiedNames, splitQualifiedName, unquoteName as decodeName } from '../utils/identUtils.js';
 import { ElementRegistry, type RegistryElement } from './elementRegistry.js';
 import { buildSymbolIndexes, NamespaceResolver, type SymbolIndexes } from './namespaceResolver.js';
 import { FilterExpr, ImportTarget, OwnedSpecialization, ReferenceChain, KerMLElementKind, SysMLSymbol, displayName, isAnonymous, isDefinition, isFlow, isUsage as isUsageKind, memberNamesOf, SysMLElementKind, isKerMLClassifier, isKerMLFeature, isType, kindLanguage } from './sysmlElements.js';
@@ -190,6 +190,21 @@ export function describeNamingIssue(issue: NamingIssue): { code: string; message
 type EffectiveNamesByUri = Map<string, Map<string, EffectiveName>>;
 
 /** A declaration's key within its document: where its range starts. */
+/** The unnamed nodes of one body: how many of each keyword so far, and where each numbered one (`decide#1`) is declared. */
+interface UnnamedNodes {
+    counts: Map<string, number>;
+    ranges: Map<string, Range>;
+}
+
+/** A body's succession, with where an unnamed node at either end is declared (`SysMLSymbol.ownedSuccessions`). */
+function withNodeRanges<S extends { source: string; target: string }>(
+    succession: S, ranges: ReadonlyMap<string, Range>,
+): S & { sourceNode?: Range; targetNode?: Range } {
+    const sourceNode = ranges.get(succession.source);
+    const targetNode = ranges.get(succession.target);
+    return { ...succession, ...(sourceNode ? { sourceNode } : {}), ...(targetNode ? { targetNode } : {}) };
+}
+
 function rangeKey(range: Range): string {
     return `${range.start.line}:${range.start.character}`;
 }
@@ -542,6 +557,8 @@ export class SymbolTable {
     private readonly resolver = new NamespaceResolver();
     /** All symbols indexed by URI for cross-file lookup */
     private symbolsByUri = new Map<string, SysMLSymbol[]>();
+    /** The satisfy statements a document's root namespace declares itself (`satisfy r by p;` outside any package). */
+    private rootSatisfactionsByUri = new Map<string, NonNullable<SysMLSymbol['ownedSatisfactions']>>();
     /** All symbols indexed by simple name for O(1) lookup */
     private symbolsByName = new Map<string, SysMLSymbol[]>();
     /** Symbols sorted by (line, character) per URI for O(log n) positional lookup */
@@ -619,6 +636,11 @@ export class SymbolTable {
         this.collect(uri, parseResult.tree);
     }
 
+    /** The `satisfy` statements of `uri`'s root namespace, outside any element (SysML 8.2.2.21.3). */
+    getRootSatisfactions(uri: string): NonNullable<SysMLSymbol['ownedSatisfactions']> {
+        return this.rootSatisfactionsByUri.get(uri) ?? [];
+    }
+
     /** Walk `tree` for `uri`'s symbols, and give them their symbol IDs. */
     private collect(uri: string, tree: ParserRuleContext): void {
         const previousLanguage = this.currentLanguage;
@@ -645,6 +667,8 @@ export class SymbolTable {
         }
         // SysML 7.5.5: a document's body is its root namespace's, its imports among them.
         this.registry.setDocument(uri, declarations, this.extractImportsFromBody(tree));
+        const rootSatisfactions = this.extractOwnBodyMembers(tree, KerMLElementKind.Package).ownedSatisfactions;
+        if (rootSatisfactions) this.rootSatisfactionsByUri.set(uri, rootSatisfactions);
         // The symbols by element follow the registry, which only now has this document.
         this.allSymbolsCache = undefined;
     }
@@ -995,6 +1019,7 @@ export class SymbolTable {
 
     private clearUri(uri: string): void {
         this.registry.removeDocument(uri);
+        this.rootSatisfactionsByUri.delete(uri);
         this.allSymbolsCache = undefined;
         const existing = this.symbolsByUri.get(uri);
         if (existing && existing.length > 0) {
@@ -1475,6 +1500,35 @@ export class SymbolTable {
         return this.writtenText(this.childRule(member, this.language.grammar.sysmlRule(SysMLv2Parser.RULE_effectBehaviorUsage)));
     }
 
+    /**
+     * A `satisfy` (SysML 8.2.2.21.3 `SatisfyRequirementUsage`) or `verify`
+     * (8.2.2.24 `RequirementVerificationMember`) statement: the requirement it
+     * references, or the one it declares by its name, and for `satisfy … by s`
+     * the satisfying feature, as written.
+     */
+    private satisfactionOf(ctx: ParserRuleContext): NonNullable<SysMLSymbol['ownedSatisfactions']>[number] | undefined {
+        const g = this.language.grammar;
+        const isVerify = ctx.ruleIndex === g.sysmlRule(SysMLv2Parser.RULE_requirementVerificationMember);
+        const usage = isVerify ? this.childRule(ctx, g.sysmlRule(SysMLv2Parser.RULE_requirementVerificationUsage)) : ctx;
+        if (!usage) return undefined;
+        const reference = this.childRule(usage, g.kermlRule(KerMLParser.RULE_ownedReferenceSubsetting));
+        const requirement = reference ? this.cleanTransitionText(reference.getText()) : this.ownIdentification(usage)?.name;
+        if (!requirement) return undefined;
+        const subject = isVerify ? undefined : this.childRule(usage, g.sysmlRule(SysMLv2Parser.RULE_satisfactionSubjectMember));
+        const by = subject && this.cleanTransitionText(subject.getText());
+        const isNegated = !isVerify && this.hasToken(usage, 'not');
+        return { kind: isVerify ? 'verify' : 'satisfy', requirement, ...(by ? { by } : {}), ...(isNegated ? { isNegated } : {}), range: contextToRange(ctx) };
+    }
+
+    /** Whether `ctx` has the keyword `text` among its own tokens. */
+    private hasToken(ctx: ParserRuleContext, text: string): boolean {
+        for (let i = 0; i < ctx.getChildCount(); i++) {
+            const child = ctx.getChild(i);
+            if (child instanceof TerminalNode && child.getText() === text) return true;
+        }
+        return false;
+    }
+
     /** The first reference of `ctx`, as `extractConnectorEnds` reads one. */
     private firstReference(ctx: ParserRuleContext): string | undefined {
         const references: ParserRuleContext[] = [];
@@ -1573,7 +1627,7 @@ export class SymbolTable {
      * target transitions (see `SysMLSymbol`). Never what a nested element's body declares.
      */
     private extractOwnBodyMembers(ctx: ParserRuleContext, kind: SysMLElementKind | KerMLElementKind): Pick<SysMLSymbol,
-        'ownedBindings' | 'ownedMetadata' | 'stateActions' | 'entryTransitions' | 'targetTransitions' | 'ownedSuccessions'> {
+        'ownedBindings' | 'ownedMetadata' | 'stateActions' | 'entryTransitions' | 'targetTransitions' | 'ownedSuccessions' | 'ownedSatisfactions'> {
         if (this.language.id !== 'sysml' || kind === KerMLElementKind.Comment || kind === KerMLElementKind.Doc
             || kind === KerMLElementKind.TextualRepresentation) return {};
         const g = this.language.grammar;
@@ -1583,7 +1637,8 @@ export class SymbolTable {
         const entryTransitions: NonNullable<SysMLSymbol['entryTransitions']> = [];
         const targetTransitions: NonNullable<SysMLSymbol['targetTransitions']> = [];
         const ownedSuccessions: NonNullable<SysMLSymbol['ownedSuccessions']> = [];
-        const unnamedNodes = new Map<string, number>();
+        const ownedSatisfactions: NonNullable<SysMLSymbol['ownedSatisfactions']> = [];
+        const unnamedNodes: UnnamedNodes = { counts: new Map(), ranges: new Map() };
         let previous: string | undefined;
         let previousState: string | undefined;
         const actionKinds = new Map<number, 'entry' | 'do' | 'exit'>([
@@ -1600,6 +1655,12 @@ export class SymbolTable {
                 if (rule === g.sysmlRule(SysMLv2Parser.RULE_bindingConnectorAsUsage)) {
                     const binding = this.bindingOf(child);
                     if (binding) ownedBindings.push(binding);
+                    continue;
+                }
+                if ((rule === g.sysmlRule(SysMLv2Parser.RULE_satisfyRequirementUsage)
+                    || rule === g.sysmlRule(SysMLv2Parser.RULE_requirementVerificationMember)) && !this.hasErrorNode(child)) {
+                    const satisfaction = this.satisfactionOf(child);
+                    if (satisfaction) ownedSatisfactions.push(satisfaction);
                     continue;
                 }
                 if (rule === g.kermlRule(KerMLParser.RULE_metadataFeature)) {
@@ -1652,7 +1713,10 @@ export class SymbolTable {
             stateActions: stateActions.length > 0 ? stateActions : undefined,
             entryTransitions: entryTransitions.length > 0 ? entryTransitions : undefined,
             targetTransitions: targetTransitions.length > 0 ? targetTransitions : undefined,
-            ownedSuccessions: ownedSuccessions.length > 0 ? ownedSuccessions : undefined,
+            ownedSuccessions: ownedSuccessions.length > 0
+                ? ownedSuccessions.map(succession => withNodeRanges(succession, unnamedNodes.ranges))
+                : undefined,
+            ownedSatisfactions: ownedSatisfactions.length > 0 ? ownedSatisfactions : undefined,
         };
     }
 
@@ -1666,7 +1730,7 @@ export class SymbolTable {
     private actionBodySuccessions(
         item: ParserRuleContext,
         previous: string | undefined,
-        unnamedNodes: Map<string, number>,
+        unnamedNodes: UnnamedNodes,
         out: NonNullable<SysMLSymbol['ownedSuccessions']>,
     ): string | undefined {
         if (this.hasErrorNode(item)) return previous;
@@ -1716,7 +1780,7 @@ export class SymbolTable {
     private stateBodySuccession(
         item: ParserRuleContext,
         previous: string | undefined,
-        unnamedNodes: Map<string, number>,
+        unnamedNodes: UnnamedNodes,
         out: NonNullable<SysMLSymbol['ownedSuccessions']>,
     ): string | undefined {
         const g = this.language.grammar;
@@ -1731,7 +1795,7 @@ export class SymbolTable {
     }
 
     /** The name a body's node goes by: its own, the one it performs, else its keyword and number (`decide#1`). */
-    private behaviorNodeName(member: ParserRuleContext, unnamedNodes: Map<string, number>): string | undefined {
+    private behaviorNodeName(member: ParserRuleContext, unnamedNodes: UnnamedNodes): string | undefined {
         const g = this.language.grammar;
         const keywords: [number, string][] = [
             [g.sysmlRule(SysMLv2Parser.RULE_forkNode), 'fork'],
@@ -1762,9 +1826,11 @@ export class SymbolTable {
         const referenced = reference && this.cleanTransitionText(reference.getText());
         if (referenced) return referenced;
         const keyword = nodeRules.get(usage.ruleIndex) ?? 'action';
-        const count = (unnamedNodes.get(keyword) ?? 0) + 1;
-        unnamedNodes.set(keyword, count);
-        return `${keyword}#${count}`;
+        const count = (unnamedNodes.counts.get(keyword) ?? 0) + 1;
+        unnamedNodes.counts.set(keyword, count);
+        const numbered = `${keyword}#${count}`;
+        unnamedNodes.ranges.set(numbered, contextToRange(usage));
+        return numbered;
     }
 
     /** A `bind a = b;` or `binding n bind a = b;` member's ends and name (SysML 8.2.2.13.3). */
@@ -2068,10 +2134,16 @@ export class SymbolTable {
         return undefined;
     }
 
-    /** Remove SysML quoting while retaining qualified and dotted references. */
+    /**
+     * Remove SysML quoting while retaining qualified and dotted references; a
+     * name with a dot in it keeps its quotes (`'state1.1'`), or it would read
+     * as a feature chain.
+     */
     private cleanTransitionText(text: string): string | undefined {
-        const cleaned = text.replace(/'(?:\\.|[^'\\])*'/g,
-            name => joinQualifiedName([decodeName(name)])).trim();
+        const cleaned = text.replace(/'(?:\\.|[^'\\])*'/g, name => {
+            const decoded = decodeName(name);
+            return decoded.includes('.') ? quoteName(decoded) : joinQualifiedName([decoded]);
+        }).trim();
         return cleaned || undefined;
     }
 
