@@ -244,9 +244,14 @@ export interface SysMLSymbol {
      * `RequirementVerificationMember`: `verify r;`), each with the requirement
      * as written, the satisfying feature as written (`by s`), and where the
      * statement is. A declared requirement (`satisfy requirement r : R;`) is
-     * `requirement` by its name. They have no symbol.
+     * `requirement` by its name. They have no symbol. `requirementPath` and
+     * `byPath` are the same references as written in the textual notation,
+     * quoted names quoted, to resolve them by (`'structural overview'`).
      */
-    ownedSatisfactions?: { kind: 'satisfy' | 'verify'; requirement: string; by?: string; isNegated?: boolean; range: Range }[];
+    ownedSatisfactions?: {
+        kind: 'satisfy' | 'verify'; requirement: string; requirementPath: string;
+        by?: string; byPath?: string; isNegated?: boolean; range: Range;
+    }[];
     /** A state definition or usage declared `parallel` (SysML 8.2.2.18.2): its substates run concurrently. */
     isParallel?: boolean;
     /** For a perform action usage that is a state's `entry`, `do` or `exit` action: which (SysML 8.2.2.18.2). */

@@ -21,6 +21,9 @@
 - An owned end feature redefines the end feature at its position of each general (KerML `checkFeatureEndRedefinition`): `connection c : C { end a ::> x; }` no longer also inherits `C`'s first end.
 - A name with a dot in it keeps its quotes in an end as written (`then 'state1.1';` gave `state1.1`, which reads as a feature chain).
 - `verify r by T;` outside a requirement body, which is not SysML and the parser reports, no longer counts as verifying `r`. The unverified-requirement warning suggests `verify r;` in a verification case's objective instead.
+- An owned parameter of a behavior or step (an action, state, calculation, constraint, requirement or case, and KerML's behaviors, functions, steps and expressions) without redefinitions of its own redefines the parameter at its position of each general (KerML `checkFeatureParameterRedefinition`): `action decode : Decode { in pwm : Real; }` inherits no second `pwm` from `Decode`, and `inheritedMembers` leaves it out. The result parameter does not count.
+- An end written as a qualified name that starts with a feature (`connect camera::optics to camera::imaging;`) gives one `symbolId` per `::`-separated segment in `sourceChain` and `targetChain`, as `camera.optics` does. It gave the last feature alone.
+- satisfy and verify resolve a requirement and a satisfying feature with a quoted name (`satisfy 'structural overview';`, `satisfy 'max mass' by 'the car';`): they were looked up without their quotes, and a name with a space in it did not resolve.
 
 ## [0.50.0]
 

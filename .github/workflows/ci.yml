@@ -45,6 +45,18 @@ jobs:
       - name: Build
         run: npm run build
 
+      # The package clients vendor (VSCode_SysML_Extension's vendor/sysml-v2-lsp-*.tgz),
+      # built as `npm run package:server` builds it locally.
+      - name: Package server
+        run: npm run package:server
+
+      - name: Upload server package
+        uses: actions/upload-artifact@v7
+        with:
+          name: sysml-v2-lsp-package
+          path: sysml-v2-lsp-*.tgz
+          if-no-files-found: error
+
   performance:
     if: github.event_name == 'pull_request'
     # Pinned image so base and head share identical hardware/software within a run.

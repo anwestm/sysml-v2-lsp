@@ -669,3 +669,63 @@ describe('connection ends redefine their definition\'s ends by position (KerML c
         expect(find(exported.elements!, 'c')!.inheritedMembers).toEqual([{ id: w, visibility: 'public' }]);
     });
 });
+
+describe('parameters redefine their general\'s parameters by position (KerML checkFeatureParameterRedefinition)', () => {
+    const exported = model(`package P {
+    action def Decode { in pwm : Real; out percent : Real; attribute gain; }
+    action run {
+        action decode : Decode { in pwm : Real; out percent : Real; }
+        action renamed : Decode { in signal : Real; }
+        action explicit : Decode { in extra : Real :>> percent; }
+    }
+}`);
+    const id = (owner: string, name: string) => find(find(exported.elements!, owner)!.children, name)!.symbolId;
+    const inherited = (name: string) => (find(exported.elements!, name)!.inheritedMembers ?? []).map(m => m.id).sort();
+    const ids = (...names: string[]) => names.map(name => id('Decode', name)).sort();
+
+    it('inherits none of the parameters its own ones redefine, by position and not by name', () => {
+        expect(inherited('decode')).toEqual(ids('gain'));
+        expect(inherited('renamed')).toEqual(ids('percent', 'gain'));
+    });
+
+    it('redefines by its own redefinitions alone when it has them', () => {
+        expect(inherited('explicit')).toEqual(ids('pwm', 'gain'));
+    });
+});
+
+describe('an end written as a qualified name through features', () => {
+    const exported = model(`package P {
+    part def Camera { part optics; part imaging; }
+    part def Assembly {
+        part camera : Camera;
+        connection link connect camera::optics to camera::imaging;
+    }
+}`);
+
+    it('resolves one feature per segment, as a feature chain would', () => {
+        const connection = (exported.relationships ?? []).find(r => r.type === 'connection')!;
+        const camera = find(find(exported.elements!, 'Assembly')!.children, 'camera')!.symbolId;
+        const ofCamera = (name: string) => find(find(exported.elements!, 'Camera')!.children, name)!.symbolId;
+        expect(connection.sourceChain).toEqual([camera, ofCamera('optics')]);
+        expect(connection.targetChain).toEqual([camera, ofCamera('imaging')]);
+    });
+});
+
+describe('a satisfied requirement whose name is quoted', () => {
+    const exported = model(`package P {
+    viewpoint 'structural overview';
+    requirement 'max mass';
+    part 'the car';
+    view def 'Parts Only' { satisfy 'structural overview'; }
+    satisfy 'max mass' by 'the car';
+}`);
+    const id = (name: string) => find(exported.elements!, name)!.symbolId;
+    const satisfactions = (exported.relationships ?? []).filter(r => r.type === 'satisfy');
+
+    it('resolves the requirement and the satisfying feature as written', () => {
+        expect(satisfactions.map(r => [r.target, r.targetId, r.sourceId]).sort()).toEqual([
+            ['max mass', id('max mass'), id('the car')],
+            ['structural overview', id('structural overview'), id('Parts Only')],
+        ]);
+    });
+});
