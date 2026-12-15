@@ -171,7 +171,7 @@
     "build": "npm run generate && npm run bundle-library && npm run compile && node esbuild.mjs",
     "build:production": "npm run clean && npm run generate && npm run bundle-library && npm run compile && node esbuild.mjs --production",
     "lint": "eslint ./clients/vscode/src ./server/src ./test ./benchmarks/src",
-    "test": "npm run test:unit && npm run test:e2e",
+    "test": "npm run test:unit && npm run test:e2e && npm run test:conformance",
     "prepare": "npm run build",
     "test:watch": "vitest",
     "test:unit": "vitest run",
@@ -185,7 +185,9 @@
     "bench:compare": "tsx benchmarks/src/compare.ts",
     "bench:history": "tsx benchmarks/src/reporters/historyReporter.ts",
     "prepublishOnly": "npm run build:production",
-    "postinstall": "[ -f tsconfig.json ] && [ -d clients/vscode ] && cd clients/vscode && npm install && cd ../.. && cd server && npm install || true"
+    "postinstall": "[ -f tsconfig.json ] && [ -d clients/vscode ] && cd clients/vscode && npm install && cd ../.. && cd server && npm install || true",
+    "test:conformance": "vitest run --config vitest.conformance.config.ts",
+    "conformance:update": "tsx scripts/update-conformance.ts"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.26.0",
