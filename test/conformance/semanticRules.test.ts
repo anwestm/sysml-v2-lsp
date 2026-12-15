@@ -196,7 +196,7 @@ describe('Name resolution (KerML 8.2.3.5, SysML 7.5)', () => {
             expect(m.unresolved()).toEqual([]));
     });
 
-    it.fails('a subject redefines the subject of the general requirement (SysML checkRequirementUsageSubjectRedefinition)', () => {
+    it('a subject redefines the subject of the general requirement (SysML checkRequirementUsageSubjectRedefinition)', () => {
         on(`package P { part def V; requirement def R { subject v : V; } requirement r : R { subject w : V; } }`, m =>
             expect(m.inherited('P::r')).not.toContain('v'));
     });
@@ -208,24 +208,31 @@ describe('Validation of valid models (no false diagnostics)', () => {
             expect(m.diagnostics().filter(d => d.startsWith('ambiguous-namespace-name'))).toEqual([]));
     });
 
-    it.fails('features of the same name in sibling snapshots are not ambiguous (KerML 8.3.2.4.3 distinguishability is per namespace)', () => {
+    it('features of the same name in sibling snapshots are not ambiguous (KerML 8.3.2.4.3 distinguishability is per namespace)', () => {
         on(`package P { individual part def V { attribute t; } individual part v : V {
                 snapshot s0 { :>> t = 0; }
                 snapshot s1 { :>> t = 1; } } }`, m =>
             expect(m.diagnostics().filter(d => d.startsWith('ambiguous-namespace-name'))).toEqual([]));
     });
 
-    it.fails('a feature chain in a constraint through typed features is resolved', () => {
+    it('a snapshot or time slice redefines the features of the occurrence it is a portion of (SysML 7.9.4)', () => {
+        on(`package P { part def W; individual part def V { attribute t; part w : W; } individual part v : V {
+                snapshot s0 { :>> t = 0; }
+                timeslice part s1 { snapshot w0 :>> w; } } }`, m =>
+            expect(m.unresolved()).toEqual([]));
+    });
+
+    it('a feature chain in a constraint through typed features is resolved', () => {
         on(`package P { part def W { attribute m; } part def C { part w : W; assert constraint { w.m > 0 } } }`, m =>
             expect(m.diagnostics().filter(d => d.startsWith('unresolved-constraint-reference'))).toEqual([]));
     });
 
-    it.fails('a word in a comment is not a type', () => {
+    it('a word in a comment is not a type', () => {
         on(`package P { /* Note: Value properties are constants. */ attribute speed = 3; }`, m =>
             expect(m.diagnostics().filter(d => d.startsWith('unresolved-type'))).toEqual([]));
     });
 
-    it.fails('a constraint with only documentation, and no expression, is valid (SysML 7.19.2: the expression is optional)', () => {
+    it('a constraint with only documentation, and no expression, is valid (SysML 7.19.2: the expression is optional)', () => {
         on(`package P { requirement r { assume constraint { doc /* the vehicle is at its start */ } } }`, m =>
             expect(m.diagnostics().filter(d => d.startsWith('invalid-constraint-body'))).toEqual([]));
     });

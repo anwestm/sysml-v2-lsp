@@ -1246,22 +1246,9 @@ export class SemanticValidator {
         const blocks = this.extractConstraintBlocks(text);
 
         for (const b of blocks) {
-            if (this.hasDocumentationOnlyConstraintBody(b.body)) {
-                // `require constraint { doc /* ... */ }` is valid inside viewpoints
-                if (b.isRequire && this.isInsideViewpoint(text, b.bodyOffset)) continue;
-                const trimStart = b.body.search(/\S/);
-                const startInBody = trimStart >= 0 ? trimStart : 0;
-                const trimmedLen = Math.max(1, b.body.trim().length);
-                diagnostics.push({
-                    severity: DiagnosticSeverity.Warning,
-                    range: this.indexToRange(text, b.bodyOffset + startInBody, trimmedLen),
-                    message: 'Invalid constraint body: expected expression, found documentation text',
-                    source: 'sysml',
-                    code: 'invalid-constraint-body',
-                    data: { uri },
-                });
-                continue;
-            }
+            // A constraint's expression is optional (SysML 7.19.2, 8.2.2.19 ConstraintBody): one with
+            // only documentation (`assume constraint { doc /* ... */ }`) is valid, and refers to nothing.
+            if (this.hasDocumentationOnlyConstraintBody(b.body)) continue;
 
             const parent = this.findConstraintScopeSymbol(symbolsInUri, indexes, b.startLine);
             if (!parent) continue;
@@ -1277,6 +1264,7 @@ export class SemanticValidator {
                 const path = [...reference.parts];
                 const ok = this.resolvePathFromParent(path, parentMembers, indexes);
                 if (ok) continue;
+                if (this.resolvesAsFeatureChain(parent, path, indexes)) continue;
 
                 // For single-segment identifiers (no dots), check if the name
                 // resolves in the broader scope: workspace symbols (covers
@@ -1303,6 +1291,22 @@ export class SemanticValidator {
         }
 
         return diagnostics;
+    }
+
+    /**
+     * Whether `path` resolves as a feature chain (KerML 7.3.4.6, 8.2.3.5.2): its first name from
+     * `scope` outwards, imports included, and each next one among the memberships of the feature
+     * before it, which include what it inherits from its types and their generals but not what
+     * those redefine (KerML 8.3.3.1.10).
+     */
+    private resolvesAsFeatureChain(scope: SysMLSymbol, path: readonly string[], indexes: SymbolIndexes): boolean {
+        const [first, ...rest] = path;
+        let feature = first === undefined ? undefined : this.namespaceResolver.resolveReferenceIn(scope, first, indexes).symbol;
+        for (const name of rest) {
+            if (!feature) return false;
+            feature = this.namespaceResolver.resolveMemberReference(feature, name, indexes).symbol;
+        }
+        return feature !== undefined;
     }
 
     private extractConstraintBlocks(text: string): Array<{ body: string; bodyOffset: number; startLine: number; isRequire: boolean }> {
@@ -1559,22 +1563,6 @@ export class SemanticValidator {
         const hasExprSignal = /[<>=!+\-*/%()[\].,:]|\b(and|or|not)\b/.test(withoutComments);
         const proseOnly = /^[A-Za-z_\s]+$/.test(withoutComments);
         return proseOnly && !hasExprSignal;
-    }
-
-    private isInsideViewpoint(text: string, offset: number): boolean {
-        const preceding = text.slice(0, offset);
-        let depth = 0;
-        for (let i = preceding.length - 1; i >= 0; i--) {
-            const ch = preceding[i];
-            if (ch === '}') depth++;
-            if (ch === '{') {
-                if (depth > 0) { depth--; continue; }
-                // Found unmatched '{' — check what keyword precedes it
-                const before = preceding.slice(0, i).trimEnd();
-                return /\bviewpoint\b/.test(before.slice(-40));
-            }
-        }
-        return false;
     }
 
     /** Cached line-offset table for indexToRange — avoids O(n) text.slice().split() per call */

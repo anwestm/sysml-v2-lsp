@@ -19,14 +19,14 @@ except where the specification leaves the behaviour open (noted).
 ## Summary
 
 <!-- summary:start -->
-309 files. Files without syntax errors, semantic errors or unresolved references: 222.
+309 files. Files without syntax errors, semantic errors or unresolved references: 226.
 
 | Check | sysml/examples | sysml/training | sysml/validation | kerml/examples | Files | Total |
 |---|---:|---:|---:|---:|---:|---:|
 | Syntax errors | 0 | 0 | 0 | 0 | 0 | 0 |
-| Semantic errors | 30 | 4 | 27 | 0 | 8 | 61 |
-| Semantic warnings | 32 | 19 | 16 | 3 | 29 | 70 |
-| Unresolved relationship targets | 127 | 71 | 66 | 127 | 84 | 391 |
+| Semantic errors | 6 | 0 | 2 | 0 | 2 | 8 |
+| Semantic warnings | 12 | 2 | 0 | 3 | 10 | 17 |
+| Unresolved relationship targets | 129 | 65 | 48 | 127 | 82 | 369 |
 | Unresolved connector, flow and succession ends | 39 | 14 | 2 | 1 | 11 | 56 |
 | Style hints (not SysML rules) | 735 | 375 | 412 | 0 | 231 | 1522 |
 
@@ -34,18 +34,17 @@ Standard library, its own unresolved relationship targets: 373.
 
 | Kind | Count |
 |---|---:|
-| unresolved: redefinition | 294 |
-| error: ambiguous-namespace-name | 61 |
-| warning: unresolved-constraint-reference | 47 |
-| unresolved: subsetting | 41 |
-| unresolved: referenceSubsetting | 35 |
-| warning: unresolved-type | 17 |
+| unresolved: redefinition | 276 |
+| unresolved: subsetting | 40 |
+| unresolved: referenceSubsetting | 32 |
 | unresolved end: succession | 16 |
 | unresolved end: flow | 16 |
 | unresolved end: binding | 14 |
+| warning: unresolved-constraint-reference | 9 |
 | unresolved: redefinition (ambiguous) | 9 |
+| error: ambiguous-namespace-name | 8 |
 | unresolved end: connection | 8 |
-| warning: invalid-constraint-body | 4 |
+| warning: unresolved-type | 6 |
 | unresolved: specializes | 3 |
 | unresolved: specializes (ambiguous) | 3 |
 | unresolved: typing | 3 |
@@ -86,11 +85,11 @@ it in enclosing namespaces. The specification is unclear here and the question i
 KERML11-140 *Name resolution for the target of a redefinition*, so this is reported but not counted as a
 rule test.
 
-### 3. Positional redefinition of a requirement's subject
+### 3. Positional redefinition of a requirement's subject (fixed)
 
-`requirement r : R { subject w : V; }` keeps `R`'s subject `v` as an inherited member next to `w`: the subject
-of a requirement usage redefines the general's subject (SysML, `checkRequirementUsageSubjectRedefinition`),
-as parameters do by position. Rule test: `it.fails`.
+`requirement r : R { subject w : V; }` kept `R`'s subject `v` as an inherited member next to `w`. The subject
+of a requirement usage now redefines the general's subject (SysML, `checkRequirementUsageSubjectRedefinition`),
+as parameters do by position.
 
 ### 4. Ambiguity where the specification picks one
 
@@ -100,19 +99,32 @@ the baseline).
 
 ### 5. False diagnostics on valid models
 
-- **`ambiguous-namespace-name` (61 errors, 8 files):** features of the same name in sibling namespaces are
-  reported as ambiguous, e.g. `:>> t` in two snapshots of one individual (`6-Individual and Snapshots`).
-  Distinguishability is per namespace (KerML 8.3.2.4.3). Rule test: `it.fails`.
-- **`unresolved-constraint-reference` (47 warnings):** feature chains in constraint expressions
-  (`frontAxleAssembly.mass`, `scenario.time`) are not resolved through the features' types.
-  Rule test: `it.fails`.
-- **`unresolved-type` (17 warnings):** found by reading text, not the model: words in comments
-  (`/* Note: Value properties ... */` gives *Type 'Value'*), the ends of dependencies, and specializations
-  (`:> ServiceMethod`). Rule test: `it.fails`.
-- **`invalid-constraint-body` (4 warnings):** a constraint with only documentation (`assume constraint { doc ... }`)
-  is valid; its expression is optional. Rule test: `it.fails`.
+Fixed (rule tests pass):
+
+- **`ambiguous-namespace-name`:** a snapshot or time slice (`snapshot s0 { :>> t = 0; }`) was no element, so
+  its members counted as its owner's and features of the same name in sibling snapshots were ambiguous.
+  A portion usage is now an occurrence usage of its own (SysML 8.2.2.9.2) whose generals include the
+  occurrence it is a portion of (SysML 7.9.4), so `:>> t` redefines the owner's `t`; distinguishability is
+  per namespace (KerML 8.3.2.4.3).
+- **`unresolved-constraint-reference`:** feature chains in constraint expressions (`frontAxleAssembly.mass`)
+  are resolved through the features' types, with redefinition hiding.
+- **`unresolved-type`:** comments, documentation and dependencies no longer give types, specializations or
+  redefinitions read from their text (`/* Note: Value properties ... */` gave *Type 'Value'*).
+- **`invalid-constraint-body`:** a constraint with only documentation is valid; its expression is optional
+  (SysML 7.19.2).
+
+Remaining:
+
+- **`ambiguous-namespace-name` (8 errors):** `AHFNorwayTopics` and `7b-Variant Configurations`.
+- **`unresolved-constraint-reference` (9 warnings):** keywords read as names (`attribute`, `new`) and chains
+  through features of the standard library (`normal.done`).
+- **`unresolved-type` (6 warnings):** names that are really not declared in the corpus (`System`, `Work`).
 - **`circular-specialization` (2 warnings):** KerML `Classifiers` declares `A :> B` and `B :> A`, which KerML
   allows (8.2.3.5.1); a warning, not an error.
+
+Now that snapshots and time slices are elements, their own redefinitions are checked too: `snapshot :>> start`
+and `timeslice :>> portionOfLife` redefine features of `Occurrences::Occurrence`, which need the implied
+specializations of finding 1 (9 more unresolved redefinitions in the baseline; they were not checked before).
 
 ### What conforms
 

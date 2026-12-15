@@ -1091,10 +1091,7 @@
   "sysml/examples/Analysis Examples/Vehicle Analysis Demo.sysml": {
    "syntax": [],
    "errors": [],
-   "warnings": [
-    "248: unresolved-constraint-reference Unresolved constraint reference 'vehicle.cargoMass' in scope 'vehicleFuelEconomyRequirement_city'",
-    "258: unresolved-constraint-reference Unresolved constraint reference 'vehicle.cargoMass' in scope 'vehicleFuelEconomyRequirement_highway'"
-   ],
+   "warnings": [],
    "lints": [
     "15: missing-doc Definition 'DistancePerVolumeUnit' has no documentation",
     "21: missing-doc Definition 'DistancePerVolumeValue' has no documentation",
@@ -1541,7 +1538,8 @@
     "76: missing-doc Definition 'FuelConsumption_1' has no documentation"
    ],
    "unresolved": [
-    "12: redefinition quantityPowerFactors"
+    "12: redefinition quantityPowerFactors",
+    "86: redefinition done"
    ],
    "unresolvedEnds": []
   },
@@ -1553,9 +1551,7 @@
     "48: naming-convention Usage 'UnitedStatesWithJohnAsPresident' should use camelCase",
     "49: naming-convention Usage 'UnitedStatesWhenJohnIsPresident' should use camelCase"
    ],
-   "unresolved": [
-    "32: subsetting presidentOfCountry.asPresident"
-   ],
+   "unresolved": [],
    "unresolvedEnds": []
   },
   "sysml/examples/Interaction Sequencing Examples/ServerSequenceModel.sysml": {
@@ -2359,10 +2355,7 @@
   "sysml/examples/State Space Representation Examples/EVSample.sysml": {
    "syntax": [],
    "errors": [],
-   "warnings": [
-    "222: unresolved-constraint-reference Unresolved constraint reference 'vehicle.mass' in scope 'smallEVRequirement'",
-    "277: unresolved-constraint-reference Unresolved constraint reference 'vehicle.mass' in scope 'largeEVRequirement'"
-   ],
+   "warnings": [],
    "lints": [
     "7: missing-doc Definition 'Vehicle' has no documentation",
     "10: missing-doc Definition 'VehicleInput' has no documentation",
@@ -2433,15 +2426,7 @@
   },
   "sysml/examples/Timeslice and Snapshot Examples/TimeVaryingAttribute.sysml": {
    "syntax": [],
-   "errors": [
-    "17: ambiguous-namespace-name Ambiguous name 'elapseTime': also declared as ref in this document (line 22) and 2 other occurrences.",
-    "18: ambiguous-namespace-name Ambiguous name 'pwrLevel': also declared as ref in this document (line 23) and 1 other occurrence.",
-    "21: ambiguous-namespace-name Ambiguous name 'elapseTime': also declared as ref in this document (line 18) and 2 other occurrences.",
-    "22: ambiguous-namespace-name Ambiguous name 'pwrLevel': also declared as ref in this document (line 19) and 1 other occurrence.",
-    "35: ambiguous-namespace-name Ambiguous name 'elapseTime': also declared as ref in this document (line 18) and 2 other occurrences.",
-    "38: ambiguous-namespace-name Ambiguous name 'elapseTime': also declared as ref in this document (line 18) and 2 other occurrences.",
-    "40: ambiguous-namespace-name Ambiguous name 'pwrLevel': also declared as ref in this document (line 19) and 1 other occurrence."
-   ],
+   "errors": [],
    "warnings": [],
    "lints": [
     "3: missing-doc Definition 'PwrCmd' has no documentation",
@@ -2450,10 +2435,11 @@
    ],
    "unresolved": [
     "11: redefinition localClock.currentTime",
-    "17: redefinition elapseTime",
-    "21: redefinition elapseTime",
-    "35: redefinition elapseTime",
-    "38: redefinition elapseTime"
+    "15: redefinition portionOfLife",
+    "16: redefinition start",
+    "20: redefinition done",
+    "34: redefinition start",
+    "37: redefinition done"
    ],
    "unresolvedEnds": []
   },
@@ -2572,22 +2558,7 @@
   "sysml/examples/Variability Examples/VehicleVariabilityModel.sysml": {
    "syntax": [],
    "errors": [],
-   "warnings": [
-    "88: unresolved-constraint-reference Unresolved constraint reference 'autoPort::autoPort1' in scope '6cylEngine'",
-    "88: unresolved-constraint-reference Unresolved constraint reference 'cylinder::diameter::diameterSmall' in scope '6cylEngine'",
-    "88: unresolved-constraint-reference Unresolved constraint reference 'cylinder.diameter' in scope '6cylEngine'",
-    "89: unresolved-constraint-reference Unresolved constraint reference 'autoPort::autoPort2' in scope '6cylEngine'",
-    "89: unresolved-constraint-reference Unresolved constraint reference 'cylinder::diameter::diameterLarge' in scope '6cylEngine'",
-    "89: unresolved-constraint-reference Unresolved constraint reference 'cylinder.diameter' in scope '6cylEngine'",
-    "107: unresolved-constraint-reference Unresolved constraint reference 'engine::4cylEngine' in scope 'vehicleFamily'",
-    "107: unresolved-constraint-reference Unresolved constraint reference 'transmission::manualTransmission' in scope 'vehicleFamily'",
-    "108: unresolved-constraint-reference Unresolved constraint reference 'engine::6cylEngine' in scope 'vehicleFamily'",
-    "108: unresolved-constraint-reference Unresolved constraint reference 'transmission::automaticTransmission' in scope 'vehicleFamily'",
-    "137: unresolved-constraint-reference Unresolved constraint reference 'generateTorque::generateTorque4Cyl' in scope 'providePowerFamily'",
-    "138: unresolved-constraint-reference Unresolved constraint reference 'amplifyTorque::amplifyTorqueManual' in scope 'providePowerFamily'",
-    "140: unresolved-constraint-reference Unresolved constraint reference 'generateTorque::generateTorque6Cyl' in scope 'providePowerFamily'",
-    "141: unresolved-constraint-reference Unresolved constraint reference 'amplifyTorque::amplifyTorqueAutomatic' in scope 'providePowerFamily'"
-   ],
+   "warnings": [],
    "lints": [
     "9: missing-doc Definition 'Vehicle' has no documentation",
     "11: missing-doc Definition 'Diameter' has no documentation",
@@ -2607,27 +2578,8 @@
   },
   "sysml/examples/Vehicle Example/SysML v2 Spec Annex A SimpleVehicleModel.sysml": {
    "syntax": [],
-   "errors": [
-    "1258: ambiguous-namespace-name Ambiguous name 'incline': also declared as ref in this document (line 1276) and 1 other occurrence.",
-    "1259: ambiguous-namespace-name Ambiguous name 'friction': also declared as ref in this document (line 1277) and 1 other occurrence.",
-    "1262: ambiguous-namespace-name Ambiguous name 'position': also declared as ref in this document (line 1280) and 1 other occurrence.",
-    "1263: ambiguous-namespace-name Ambiguous name 'velocity': also declared as ref in this document (line 1281) and 1 other occurrence.",
-    "1264: ambiguous-namespace-name Ambiguous name 'acceleration': also declared as ref in this document (line 1282) and 1 other occurrence.",
-    "1275: ambiguous-namespace-name Ambiguous name 'incline': also declared as ref in this document (line 1259) and 1 other occurrence.",
-    "1276: ambiguous-namespace-name Ambiguous name 'friction': also declared as ref in this document (line 1260) and 1 other occurrence.",
-    "1279: ambiguous-namespace-name Ambiguous name 'position': also declared as ref in this document (line 1263) and 1 other occurrence.",
-    "1280: ambiguous-namespace-name Ambiguous name 'velocity': also declared as ref in this document (line 1264) and 1 other occurrence.",
-    "1281: ambiguous-namespace-name Ambiguous name 'acceleration': also declared as ref in this document (line 1265) and 1 other occurrence.",
-    "1292: ambiguous-namespace-name Ambiguous name 'incline': also declared as ref in this document (line 1259) and 1 other occurrence.",
-    "1293: ambiguous-namespace-name Ambiguous name 'friction': also declared as ref in this document (line 1260) and 1 other occurrence.",
-    "1296: ambiguous-namespace-name Ambiguous name 'position': also declared as ref in this document (line 1263) and 1 other occurrence.",
-    "1297: ambiguous-namespace-name Ambiguous name 'velocity': also declared as ref in this document (line 1264) and 1 other occurrence.",
-    "1298: ambiguous-namespace-name Ambiguous name 'acceleration': also declared as ref in this document (line 1265) and 1 other occurrence."
-   ],
-   "warnings": [
-    "936: unresolved-type Type 'PartsTree::vehicle_b::engine' is not defined in the current document or standard library",
-    "1023: unresolved-type Type 'Akcelik' is not defined in the current document or standard library"
-   ],
+   "errors": [],
+   "warnings": [],
    "lints": [
     "19: missing-doc Definition 'Vehicle' has no documentation",
     "27: naming-convention Usage 'Tmax' should use camelCase",
@@ -2829,10 +2781,7 @@
   },
   "sysml/examples/Vehicle Example/VehicleIndividuals.sysml": {
    "syntax": [],
-   "errors": [
-    "45: ambiguous-namespace-name Ambiguous name 'currentTime': also declared as attribute in this document (line 59).",
-    "58: ambiguous-namespace-name Ambiguous name 'currentTime': also declared as attribute in this document (line 46)."
-   ],
+   "errors": [],
    "warnings": [],
    "lints": [
     "25: missing-doc Definition 'AxleAssembly1' has no documentation",
@@ -2841,6 +2790,7 @@
    ],
    "unresolved": [
     "45: redefinition localClock.currentTime",
+    "57: redefinition done",
     "58: redefinition localClock.currentTime"
    ],
    "unresolvedEnds": []
@@ -3710,32 +3660,21 @@
    "lints": [
     "3: missing-doc Definition 'Vehicle_1' has no documentation"
    ],
-   "unresolved": [
-    "6: redefinition mass",
-    "7: redefinition status",
-    "8: redefinition gearSetting",
-    "9: redefinition acceleratorPosition",
-    "14: redefinition mass",
-    "15: redefinition status",
-    "16: redefinition gearSetting",
-    "17: redefinition acceleratorPosition"
-   ],
+   "unresolved": [],
    "unresolvedEnds": []
   },
   "sysml/training/28. Individuals/Individuals and Time Slices.sysml": {
    "syntax": [],
-   "errors": [
-    "9: ambiguous-namespace-name Ambiguous name 'driver': also declared as item in this document (line 22).",
-    "12: ambiguous-namespace-name Ambiguous name 'mass': also declared as ref in this document (line 17).",
-    "16: ambiguous-namespace-name Ambiguous name 'mass': also declared as ref in this document (line 13).",
-    "21: ambiguous-namespace-name Ambiguous name 'driver': also declared as item in this document (line 10)."
-   ],
+   "errors": [],
    "warnings": [],
    "lints": [
     "3: missing-doc Definition 'Alice' has no documentation",
     "4: missing-doc Definition 'Bob' has no documentation"
    ],
-   "unresolved": [],
+   "unresolved": [
+    "11: redefinition start",
+    "15: redefinition done"
+   ],
    "unresolvedEnds": []
   },
   "sysml/training/29. Expressions/Car Mass Rollup Example 1.sysml": {
@@ -3886,10 +3825,7 @@
   "sysml/training/31. Constraints/Derivation Constraints.sysml": {
    "syntax": [],
    "errors": [],
-   "warnings": [
-    "6: unresolved-constraint-reference Unresolved constraint reference 'engine.mass' in scope 'vehicle1'",
-    "6: unresolved-constraint-reference Unresolved constraint reference 'transmission.mass' in scope 'vehicle1'"
-   ],
+   "warnings": [],
    "lints": [
     "13: missing-doc Definition 'Dynamics' has no documentation"
    ],
@@ -3959,15 +3895,7 @@
   "sysml/training/33. Analysis/Analysis Case Definition Example.sysml": {
    "syntax": [],
    "errors": [],
-   "warnings": [
-    "61: unresolved-constraint-reference Unresolved constraint reference 'vehicle.mass' in scope 'solveForPower'",
-    "62: unresolved-constraint-reference Unresolved constraint reference 'scenario.time' in scope 'solveForPower'",
-    "62: unresolved-constraint-reference Unresolved constraint reference 'scenario.time' in scope 'solveForPower'",
-    "63: unresolved-constraint-reference Unresolved constraint reference 'scenario.position' in scope 'solveForPower'",
-    "64: unresolved-constraint-reference Unresolved constraint reference 'scenario.speed' in scope 'solveForPower'",
-    "65: unresolved-constraint-reference Unresolved constraint reference 'scenario.position' in scope 'solveForPower'",
-    "66: unresolved-constraint-reference Unresolved constraint reference 'scenario.speed' in scope 'solveForPower'"
-   ],
+   "warnings": [],
    "lints": [
     "10: missing-doc Definition 'DistancePerVolumeValue' has no documentation",
     "12: missing-doc Definition 'Vehicle' has no documentation",
@@ -4081,12 +4009,7 @@
   "sysml/training/36. Variability/Variation Usages.sysml": {
    "syntax": [],
    "errors": [],
-   "warnings": [
-    "17: unresolved-constraint-reference Unresolved constraint reference 'engine::4cylEngine' in scope 'vehicleFamily'",
-    "18: unresolved-constraint-reference Unresolved constraint reference 'transmission::manualTransmission' in scope 'vehicleFamily'",
-    "19: unresolved-constraint-reference Unresolved constraint reference 'engine::6cylEngine' in scope 'vehicleFamily'",
-    "20: unresolved-constraint-reference Unresolved constraint reference 'transmission::automaticTransmission' in scope 'vehicleFamily'"
-   ],
+   "warnings": [],
    "lints": [
     "3: missing-doc Definition 'Vehicle' has no documentation",
     "4: missing-doc Definition 'Transmission' has no documentation"
@@ -4097,10 +4020,7 @@
   "sysml/training/37. Dependencies/Dependency Example.sysml": {
    "syntax": [],
    "errors": [],
-   "warnings": [
-    "21: unresolved-type Type 'Computer Subsystem' is not defined in the current document or standard library",
-    "23: unresolved-type Type 'Storage Subsystem' is not defined in the current document or standard library"
-   ],
+   "warnings": [],
    "lints": [
     "2: naming-convention Usage 'System Assembly' should use camelCase",
     "3: naming-convention Usage 'Computer Subsystem' should use camelCase",
@@ -4223,9 +4143,7 @@
   "sysml/training/41. Language Extension/User Keyword Example.sysml": {
    "syntax": [],
    "errors": [],
-   "warnings": [
-    "22: unresolved-constraint-reference Unresolved constraint reference 'device.battery.power' in scope 'User Keyword Example'"
-   ],
+   "warnings": [],
    "lints": [
     "5: missing-doc Definition 'Device' has no documentation"
    ],
@@ -4238,9 +4156,7 @@
   "sysml/training/42. Views/Viewpoint Example.sysml": {
    "syntax": [],
    "errors": [],
-   "warnings": [
-    "30: invalid-constraint-body Invalid constraint body: expected expression, found documentation text"
-   ],
+   "warnings": [],
    "lints": [
     "1: missing-doc Definition 'Systems Engineer' has no documentation",
     "2: missing-doc Definition 'IV&V' has no documentation"
@@ -4457,10 +4373,7 @@
   "sysml/validation/03-Function-based Behavior/3d-Function-based Behavior-item.sysml": {
    "syntax": [],
    "errors": [],
-   "warnings": [
-    "46: unresolved-type Type 'Explicitly' is not defined in the current document or standard library",
-    "63: unresolved-type Type 'The' is not defined in the current document or standard library"
-   ],
+   "warnings": [],
    "lints": [
     "7: missing-doc Definition 'Fuel' has no documentation",
     "9: missing-doc Definition 'FuelPort' has no documentation",
@@ -4476,10 +4389,7 @@
   "sysml/validation/03-Function-based Behavior/3e-Function-based Behavior-item.sysml": {
    "syntax": [],
    "errors": [],
-   "warnings": [
-    "28: unresolved-type Type 'An' is not defined in the current document or standard library",
-    "51: unresolved-type Type 'An' is not defined in the current document or standard library"
-   ],
+   "warnings": [],
    "lints": [
     "5: missing-doc Definition 'VehicleAssembly' has no documentation",
     "6: missing-doc Definition 'AssembledVehicle' has no documentation",
@@ -4575,31 +4485,7 @@
   },
   "sysml/validation/06-Individual and Snapshots/6-Individual and Snapshots.sysml": {
    "syntax": [],
-   "errors": [
-    "94: ambiguous-namespace-name Ambiguous name 't': also declared as ref in this document (line 129) and 1 other occurrence.",
-    "107: ambiguous-namespace-name Ambiguous name 'mass': also declared as ref in this document (line 132) and 1 other occurrence.",
-    "108: ambiguous-namespace-name Ambiguous name 'position': also declared as ref in this document (line 133) and 1 other occurrence.",
-    "109: ambiguous-namespace-name Ambiguous name 'velocity': also declared as ref in this document (line 134) and 1 other occurrence.",
-    "110: ambiguous-namespace-name Ambiguous name 'acceleration': also declared as ref in this document (line 135) and 1 other occurrence.",
-    "112: ambiguous-namespace-name Ambiguous name 'on': also declared as exhibit state in this document (line 137).",
-    "122: ambiguous-namespace-name Ambiguous name 'angle': also declared as ref in this document (line 141) and 1 other occurrence.",
-    "123: ambiguous-namespace-name Ambiguous name 'surfaceFriction': also declared as ref in this document (line 142) and 1 other occurrence.",
-    "128: ambiguous-namespace-name Ambiguous name 't': also declared as ref in this document (line 95) and 1 other occurrence.",
-    "131: ambiguous-namespace-name Ambiguous name 'mass': also declared as ref in this document (line 108) and 1 other occurrence.",
-    "132: ambiguous-namespace-name Ambiguous name 'position': also declared as ref in this document (line 109) and 1 other occurrence.",
-    "133: ambiguous-namespace-name Ambiguous name 'velocity': also declared as ref in this document (line 110) and 1 other occurrence.",
-    "134: ambiguous-namespace-name Ambiguous name 'acceleration': also declared as ref in this document (line 111) and 1 other occurrence.",
-    "136: ambiguous-namespace-name Ambiguous name 'on': also declared as exhibit state in this document (line 113).",
-    "140: ambiguous-namespace-name Ambiguous name 'angle': also declared as ref in this document (line 123) and 1 other occurrence.",
-    "141: ambiguous-namespace-name Ambiguous name 'surfaceFriction': also declared as ref in this document (line 124) and 1 other occurrence.",
-    "148: ambiguous-namespace-name Ambiguous name 't': also declared as ref in this document (line 95) and 1 other occurrence.",
-    "151: ambiguous-namespace-name Ambiguous name 'mass': also declared as ref in this document (line 108) and 1 other occurrence.",
-    "152: ambiguous-namespace-name Ambiguous name 'position': also declared as ref in this document (line 109) and 1 other occurrence.",
-    "153: ambiguous-namespace-name Ambiguous name 'velocity': also declared as ref in this document (line 110) and 1 other occurrence.",
-    "154: ambiguous-namespace-name Ambiguous name 'acceleration': also declared as ref in this document (line 111) and 1 other occurrence.",
-    "160: ambiguous-namespace-name Ambiguous name 'angle': also declared as ref in this document (line 123) and 1 other occurrence.",
-    "161: ambiguous-namespace-name Ambiguous name 'surfaceFriction': also declared as ref in this document (line 124) and 1 other occurrence."
-   ],
+   "errors": [],
    "warnings": [],
    "lints": [
     "6: missing-doc Definition 'Temporal-Spatial Reference' has no documentation",
@@ -4611,35 +4497,13 @@
     "49: missing-doc Definition 'VehicleA_ID1' has no documentation",
     "50: missing-doc Definition 'Road_ID1' has no documentation"
    ],
-   "unresolved": [
-    "94: redefinition t",
-    "108: redefinition position",
-    "109: redefinition velocity",
-    "112: referenceSubsetting vehicleStates.on",
-    "122: redefinition angle",
-    "123: redefinition surfaceFriction",
-    "128: redefinition t",
-    "132: redefinition position",
-    "133: redefinition velocity",
-    "136: referenceSubsetting vehicleStates.on",
-    "140: redefinition angle",
-    "141: redefinition surfaceFriction",
-    "148: redefinition t",
-    "152: redefinition position",
-    "153: redefinition velocity",
-    "156: referenceSubsetting vehicleStates.off",
-    "160: redefinition angle",
-    "161: redefinition surfaceFriction"
-   ],
+   "unresolved": [],
    "unresolvedEnds": []
   },
   "sysml/validation/07-Variant Configuration/7a-Variant Configuration - General Concept.sysml": {
    "syntax": [],
    "errors": [],
-   "warnings": [
-    "36: unresolved-constraint-reference Unresolved constraint reference 'subsystemA::subsystem2' in scope 'anyVehicleConfig'",
-    "37: unresolved-constraint-reference Unresolved constraint reference 'subsystemB::subsystem3' in scope 'anyVehicleConfig'"
-   ],
+   "warnings": [],
    "lints": [
     "2: missing-doc Definition 'Vehicle' has no documentation",
     "47: naming-convention Usage 'VehicleConfigB' should use camelCase"
@@ -4659,10 +4523,7 @@
   "sysml/validation/07-Variant Configuration/7a1-Variant Configuration - General Concept-a.sysml": {
    "syntax": [],
    "errors": [],
-   "warnings": [
-    "55: unresolved-constraint-reference Unresolved constraint reference 'subsystemA::subsystem2' in scope 'anyVehicleConfig'",
-    "56: unresolved-constraint-reference Unresolved constraint reference 'subsystemB::subsystem3' in scope 'anyVehicleConfig'"
-   ],
+   "warnings": [],
    "lints": [
     "20: missing-doc Definition 'SubsystemA' has no documentation",
     "24: missing-doc Definition 'SubsystemB' has no documentation",
@@ -4760,10 +4621,7 @@
   },
   "sysml/validation/09-Verification/9-Verification-simplified.sysml": {
    "syntax": [],
-   "errors": [
-    "100: ambiguous-namespace-name Ambiguous name 'vehicleUnderTest': also declared as occurrence in this document (line 107).",
-    "106: ambiguous-namespace-name Ambiguous name 'vehicleUnderTest': also declared as occurrence in this document (line 101)."
-   ],
+   "errors": [],
    "warnings": [],
    "lints": [
     "15: missing-doc Definition 'Vehicle' has no documentation",
@@ -4817,11 +4675,7 @@
   "sysml/validation/10-Analysis and Trades/10c-Fuel Economy Analysis.sysml": {
    "syntax": [],
    "errors": [],
-   "warnings": [
-    "91: invalid-constraint-body Invalid constraint body: expected expression, found documentation text",
-    "129: unresolved-constraint-reference Unresolved constraint reference 'vehicle.cargoWeight' in scope 'vehicleFuelEconomyRequirement_city'",
-    "139: unresolved-constraint-reference Unresolved constraint reference 'vehicle.cargoWeight' in scope 'vehicleFuelEconomyRequirement_highway'"
-   ],
+   "warnings": [],
    "lints": [
     "12: missing-doc Definition 'FuelEconomyRequirement' has no documentation",
     "19: unsatisfied-requirement Requirement 'cityFuelEconomyRequirement' is not satisfied by any element",
@@ -5056,9 +4910,7 @@
   "sysml/validation/15-Properties-Values-Expressions/15_01-Constants.sysml": {
    "syntax": [],
    "errors": [],
-   "warnings": [
-    "5: unresolved-type Type 'Value' is not defined in the current document or standard library"
-   ],
+   "warnings": [],
    "lints": [],
    "unresolved": [],
    "unresolvedEnds": []
@@ -5208,9 +5060,7 @@
   "sysml/validation/15-Properties-Values-Expressions/15_19-Materials with Properties.sysml": {
    "syntax": [],
    "errors": [],
-   "warnings": [
-    "25: unresolved-type Type 'ChemicalSubstance' is not defined in the current document or standard library"
-   ],
+   "warnings": [],
    "lints": [
     "6: missing-doc Definition 'AtomicMassValue' has no documentation",
     "8: missing-doc Definition 'TensileStrengthUnit' has no documentation",
@@ -5234,9 +5084,7 @@
   "sysml/validation/15-Properties-Values-Expressions/15_19a-Materials with Properties.sysml": {
    "syntax": [],
    "errors": [],
-   "warnings": [
-    "27: unresolved-type Type 'ChemicalSubstance' is not defined in the current document or standard library"
-   ],
+   "warnings": [],
    "lints": [
     "6: missing-doc Definition 'AtomicMassValue' has no documentation",
     "10: missing-doc Definition 'TensileStrengthUnit' has no documentation",
@@ -5293,10 +5141,7 @@
   "sysml/validation/18-Use Case/18-Use Case.sysml": {
    "syntax": [],
    "errors": [],
-   "warnings": [
-    "26: invalid-constraint-body Invalid constraint body: expected expression, found documentation text",
-    "65: invalid-constraint-body Invalid constraint body: expected expression, found documentation text"
-   ],
+   "warnings": [],
    "lints": [
     "2: missing-doc Definition 'Vehicle' has no documentation",
     "3: missing-doc Definition 'Person' has no documentation",

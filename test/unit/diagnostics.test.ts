@@ -1290,7 +1290,7 @@ package Test {
             ]);
         });
 
-        it('should emit targeted invalid-constraint-body for documentation text', async () => {
+        it('should accept a constraint whose body is only documentation (SysML 7.19.2: the expression is optional)', async () => {
             const text = `
 package Test {
     requirement def ViewReq {
@@ -1308,7 +1308,7 @@ package Test {
             const invalidBody = diags.filter(d => d.code === 'invalid-constraint-body');
             const unresolved = diags.filter(d => d.code === 'unresolved-constraint-reference');
 
-            expect(invalidBody.length).toBeGreaterThanOrEqual(1);
+            expect(invalidBody).toEqual([]);
             expect(unresolved.length).toBe(0);
         });
     });
